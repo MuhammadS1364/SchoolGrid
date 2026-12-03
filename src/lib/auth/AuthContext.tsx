@@ -24,6 +24,7 @@ export interface AuthContextValue {
   role: string | null;
   dashboardPath: string;
   schoolId: string | null;
+  wingCode: string | null;
   teacherId: string | null;
   studentAddNo: string | null;
   classId: string | null;
@@ -50,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<string | null>(null);
   const [dashboardPath, setDashboardPath] = useState<string>('/school-dashboard');
   const [schoolId, setSchoolId] = useState<string | null>(null);
+  const [wingCode, setWingCode] = useState<string | null>(null);
   const [teacherId, setTeacherId] = useState<string | null>(null);
   const [studentAddNo, setStudentAddNo] = useState<string | null>(null);
   const [classId, setClassId] = useState<string | null>(null);
@@ -64,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRole(null);
     setDashboardPath('/school-dashboard');
     setSchoolId(null);
+    setWingCode(null);
     setTeacherId(null);
     setStudentAddNo(null);
     setClassId(null);
@@ -105,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setRole(access.role);
         setDashboardPath(access.dashboardPath);
         setSchoolId(access.schoolId);
+        setWingCode(access.wingCode ?? null);
         setTeacherId(access.teacherId ?? null);
         setStudentAddNo(access.studentAddNo ?? null);
         setClassId(access.classId ?? null);
@@ -294,6 +298,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         role,
         dashboardPath,
         schoolId,
+        wingCode,
         teacherId,
         studentAddNo,
         classId,

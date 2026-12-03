@@ -211,7 +211,14 @@ test('normalizeRole & canAccessDashboard enforce strict role boundaries includin
   assert.equal(canAccessDashboard('School', 'School'), true);
   assert.equal(canAccessDashboard('School', 'Teacher'), false);
 
-  // Wing, Teacher, Student CANNOT access SuperAdmin or School Admin dashboard
+  // Wing, OutReach, Teacher, Student CANNOT access SuperAdmin or School Admin dashboard
+  assert.equal(normalizeRole('OutReach'), ROLES.OUTREACH);
+  assert.equal(normalizeRole('outreach_officer'), ROLES.OUTREACH);
+  assert.equal(getDashboardPathForRole(ROLES.OUTREACH), '/outreach-dashboard');
+  assert.equal(canAccessDashboard('OutReach', 'SuperAdmin'), false);
+  assert.equal(canAccessDashboard('OutReach', 'School'), false);
+  assert.equal(canAccessDashboard('OutReach', 'OutReach'), true);
+  assert.equal(canAccessDashboard('School', 'OutReach'), true);
   assert.equal(canAccessDashboard('Wing', 'SuperAdmin'), false);
   assert.equal(canAccessDashboard('Wing', 'School'), false);
   assert.equal(canAccessDashboard('Wing', 'Wing'), true);

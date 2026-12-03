@@ -21,6 +21,7 @@ import {
   validateFileUploadMetadata,
   validateSafeExternalUrl,
 } from '../middleware/security';
+import { createTursoCoreRouter } from './tursoCoreApi';
 
 export interface ApiRouterOptions {
   tokenVerifier?: TokenVerifier;
@@ -1930,6 +1931,9 @@ export function createApiRouter(client: Client, options: ApiRouterOptions = {}):
       }
     }
   );
+
+  // Mount full Turso Core Data API (all 22+ tables, auth resolution, strict role portals, public microsites)
+  router.use('/turso', createTursoCoreRouter(client, { tokenVerifier: options.tokenVerifier }));
 
   return router;
 }

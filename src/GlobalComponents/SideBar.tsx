@@ -16,6 +16,7 @@ export interface NavItem {
   label: string;
   to: string;
   icon: LucideIcon;
+  badge?: string;
 }
 
 interface SidebarProps {
@@ -40,10 +41,11 @@ export default function Sidebar({
   userLabel = "Admin User",
 }: SidebarProps) {
   const navigate = useNavigate();
-  const { key } = useLocation();
+  const { key, search } = useLocation();
   const { user, signOut } = useAuth();
   const email = user?.email ?? "";
   const [loggingOut, setLoggingOut] = useState<boolean>(false);
+  const preserveSandbox = new URLSearchParams(search).get("sandbox") === "1";
 
   // Drawer is "open" only for the history entry it was opened on,
   // so any navigation closes it automatically.
@@ -96,7 +98,7 @@ export default function Sidebar({
     }
   };
 
-  const initial = (email[0] ?? "A").toUpperCase();
+  const initial = (email[0] ?? userLabel[0] ?? "A").toUpperCase();
   const homePath = navItems[0]?.to;
   const hideLabel = collapsed ? "lg:hidden" : "";
 
@@ -132,7 +134,7 @@ export default function Sidebar({
         className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-white shadow-2xl transition-[transform,visibility,width] duration-200 motion-reduce:transition-none ${
           mobileOpen ? "visible translate-x-0" : "invisible -translate-x-full"
         } lg:visible lg:static lg:z-auto lg:max-w-none lg:translate-x-0 lg:shadow-none ${
-          collapsed ? "lg:w-16" : "lg:w-56"
+          collapsed ? "lg:w-16" : "lg:w-60"
         }`}
       >
         {/* Brand + buttons */}
@@ -174,24 +176,36 @@ export default function Sidebar({
         </div>
 
         {/* Nav buttons (from props) */}
-        <nav className="flex-1 space-y-1 overflow-y-auto overscroll-contain px-2.5 py-4" aria-label="Main">
-          {navItems.map(({ label, to, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === homePath}
-              onClick={closeMenu}
-              title={collapsed ? label : undefined}
-              className={({ isActive }) =>
-                `flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 lg:min-h-0 lg:py-2 ${
-                  collapsed ? "lg:justify-center lg:gap-0 lg:px-0" : ""
-                } ${isActive ? "bg-slate-100 font-medium text-slate-900" : "text-slate-700 hover:bg-slate-50 active:bg-slate-100"}`
-              }
-            >
-              <Icon className="h-5 w-5 shrink-0 lg:h-4 lg:w-4" />
-              <span className={`truncate ${hideLabel}`}>{label}</span>
-            </NavLink>
-          ))}
+        <nav className="flex-1 space-y-0.5 overflow-y-auto overscroll-contain px-2.5 py-3" aria-label="Main">
+          {navItems.map(({ label, to, icon: Icon, badge }) => {
+            const targetTo = preserveSandbox && !to.includes("sandbox=1")
+              ? `${to}${to.includes("?") ? "&" : "?"}sandbox=1`
+              : to;
+            return (
+              <NavLink
+                key={to}
+                to={targetTo}
+                end={to === homePath}
+                onClick={closeMenu}
+                title={collapsed ? label : undefined}
+                className={({ isActive }) =>
+                  `flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 lg:min-h-0 ${
+                    collapsed ? "lg:justify-center lg:gap-0 lg:px-0" : ""
+                  } ${isActive ? "bg-slate-100 font-semibold text-slate-900" : "text-slate-700 hover:bg-slate-50 active:bg-slate-100"}`
+                }
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className={`min-w-0 flex-1 truncate ${hideLabel}`}>{label}</span>
+                {badge && (
+                  <span
+                    className={`shrink-0 text-[10px] font-semibold uppercase tracking-wide text-amber-700 ${hideLabel}`}
+                  >
+                    {badge}
+                  </span>
+                )}
+              </NavLink>
+            );
+          })}
         </nav>
 
         {/* User + logout */}

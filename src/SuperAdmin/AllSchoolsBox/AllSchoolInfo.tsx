@@ -1,12 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
-import SupaBaseClientFunction, {
-  formatSupabaseError,
-} from '../../lib/SupaBaseClient/SupaBaseClientFunction';
+import { Link, useNavigate } from 'react-router-dom';
+import { formatSupabaseError } from '../../lib/SupaBaseClient/SupaBaseClientFunction';
 import type { SchoolRecord } from '../../lib/SupaBaseClient/mockSupabase';
-import { applyRealtimeChange, useRealtimeTables } from '../../lib/realtime/useRealtimeTable';
 import {
   buildSchoolAndInfoPayloads,
   PROVISIONABLE_ROLES,
@@ -15,6 +12,15 @@ import {
 } from '../../lib/auth/userProvisioning';
 import { isSafeHttpUrl } from '../../lib/GooglDrive/GoogleDrive';
 import { saveTursoSchoolInfo } from '../../lib/services/tursoSchoolData';
+import {
+  UNIVERSAL_SCHOOL_BASE_URL,
+  createTursoSchool,
+  deleteTursoSchool,
+  extractSchoolSlug,
+  fetchTursoSchools,
+  updateTursoSchool,
+  type TursoOurSchool,
+} from '../../lib/services/tursoCoreClient';
 
 const INACTIVE_STORAGE_KEY = 'our_schools_inactive_ids_v1';
 
@@ -24,6 +30,7 @@ interface SchoolFormData {
   school_type: string;
   schoole_gmail: string;
   account_password: string;
+  school_base_url: string;
   logo_url: string;
   is_private: boolean;
   is_active: boolean;
@@ -81,6 +88,7 @@ const EMPTY_FORM: SchoolFormData = {
   school_type: 'Senior Secondary',
   schoole_gmail: '',
   account_password: '',
+  school_base_url: '',
   logo_url: '',
   is_private: true,
   is_active: true,
@@ -132,9 +140,47 @@ const FEATURE_CONTROLS: Array<{ key: FeatureFlagKey; label: string }> = [
   { key: 'is_collaburation_allowed', label: 'Collaboration' },
 ];
 
+type SchoolWithSlug = SchoolRecord & { school_base_url?: string | null; slug?: string };
+
+function mapTursoSchoolToRecord(row: TursoOurSchool): SchoolWithSlug {
+  const slug = row.slug || extractSchoolSlug(row.school_base_url || row.school_title);
+  return {
+    school_id: row.school_id,
+    created_at: row.created_at ?? new Date().toISOString(),
+    school_title: row.school_title,
+    school_manager: row.school_manager ?? null,
+    is_private: Boolean(row.is_private),
+    loc_state: row.loc_state ?? null,
+    loc_district: row.loc_district ?? null,
+    loc_city_village: row.loc_city_village ?? null,
+    local_address: row.local_address ?? null,
+    user_uuid: row.user_uuid ?? null,
+    schoole_gmail: row.schoole_gmail ?? null,
+    school_type: row.school_type ?? 'Senior Secondary',
+    is_approved: row.is_approved === undefined ? true : Boolean(row.is_approved),
+    logo_url: row.logo_url ?? null,
+    school_base_url: row.school_base_url ?? slug,
+    slug,
+    is_gdrive_allowed: true,
+    is_import_export_allowed: true,
+    is_email_service: true,
+    is_collaburation_allowed: true,
+    allowed_count_wing: 7,
+    primery_fee: 550,
+    secondary_fee: 750,
+    senior_secondary_fee: 950,
+    youtub_link: null,
+    insta_link: null,
+    facebook_link: null,
+    total_class: Number(row.total_class ?? 5),
+    is_computer_lab: Boolean(row.is_computer_lab),
+    is_library: Boolean(row.is_library),
+  };
+}
+
 export default function AllSchoolsInfo() {
   const navigate = useNavigate();
-  const [schools, setSchools] = useState<SchoolRecord[]>([]);
+  const [schools, setSchools] = useState<SchoolWithSlug[]>([]);
   const [inactiveIds, setInactiveIds] = useState<string[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -205,17 +251,12 @@ export default function AllSchoolsInfo() {
   const fetchSchools = useCallback(async (showSpinner = false) => {
     if (showSpinner) setLoading(true);
     setError(null);
-    const supabase = SupaBaseClientFunction();
     try {
-      const { data, error: supabaseError } = await supabase
-        .from('OurSchools')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (supabaseError) throw supabaseError;
-      setSchools((data as SchoolRecord[]) || []);
+      const res = await fetchTursoSchools();
+      if (res.error) throw new Error(res.error);
+      setSchools((res.data ?? []).map(mapTursoSchoolToRecord));
     } catch (err: unknown) {
-      setError(formatSupabaseError(err, 'Failed to load schools.'));
+      setError(formatSupabaseError(err, 'Failed to load schools from Turso.'));
     } finally {
       if (showSpinner) setLoading(false);
     }
@@ -224,28 +265,6 @@ export default function AllSchoolsInfo() {
   useEffect(() => {
     void fetchSchools(true);
   }, [fetchSchools]);
-
-  useRealtimeTables(
-    'our-schools-realtime-crud',
-    [
-      {
-        table: 'OurSchools',
-        onChange: (payload) => {
-          setSchools((prev) =>
-            applyRealtimeChange<SchoolRecord>(prev, payload, 'school_id')
-          );
-          if (payload.eventType === 'DELETE') {
-            const deletedId = (payload.old as Partial<SchoolRecord> | null)?.school_id;
-            if (deletedId) {
-              setSelectedIds((prev) => prev.filter((id) => id !== deletedId));
-              updateInactiveIds((prev) => prev.filter((id) => id !== deletedId));
-            }
-          }
-        },
-      },
-    ],
-    { onResync: () => void fetchSchools(false) }
-  );
 
   // Cascading filter options
   const stateOptions = useMemo(() => {
@@ -356,24 +375,20 @@ export default function AllSchoolsInfo() {
     }
   };
 
-  // SuperAdmin-only direct feature flag toggle (Google Drive, Import/Export, Email, Collaboration, Approved)
-  const handleToggleFeatureFlag = async (school: SchoolRecord, flag: FeatureFlagKey, label: string) => {
+  const handleToggleFeatureFlag = async (
+    school: SchoolWithSlug,
+    flag: FeatureFlagKey,
+    label: string
+  ) => {
     setBusyId(school.school_id);
     const nextValue = !Boolean(school[flag]);
-    const supabase = SupaBaseClientFunction();
 
     try {
-      const { data, error: updateErr } = await supabase
-        .from('OurSchools')
-        .update({ [flag]: nextValue })
-        .eq('school_id', school.school_id)
-        .select();
-
-      if (updateErr) throw updateErr;
-      const updated = (data?.[0] as SchoolRecord | undefined) ?? {
-        ...school,
-        [flag]: nextValue,
-      };
+      if (flag === 'is_approved') {
+        const res = await updateTursoSchool(school.school_id, { is_approved: nextValue ? 1 : 0 });
+        if (res.error) throw new Error(res.error);
+      }
+      const updated: SchoolWithSlug = { ...school, [flag]: nextValue };
       setSchools((prev) =>
         prev.map((item) => (item.school_id === updated.school_id ? updated : item))
       );
@@ -408,7 +423,7 @@ export default function AllSchoolsInfo() {
     setModalOpen(true);
   };
 
-  const openEditModal = (school: SchoolRecord) => {
+  const openEditModal = (school: SchoolWithSlug) => {
     setEditingSchool(school);
     setFormData({
       school_title: school.school_title || '',
@@ -416,6 +431,7 @@ export default function AllSchoolsInfo() {
       school_type: school.school_type || 'Senior Secondary',
       schoole_gmail: school.schoole_gmail || '',
       account_password: '',
+      school_base_url: school.slug || extractSchoolSlug(school.school_base_url || school.school_title),
       logo_url: school.logo_url || '',
       is_private: Boolean(school.is_private),
       is_active: isSchoolActive(school),
@@ -480,32 +496,19 @@ export default function AllSchoolsInfo() {
     }
 
     setSaving(true);
-    const supabase = SupaBaseClientFunction();
 
     try {
+      const cleanSlug = extractSchoolSlug(formData.school_base_url || formData.school_title);
       if (editingSchool) {
         const updatePayload = {
           school_title: formData.school_title.trim(),
           school_manager: formData.school_manager.trim() || null,
           school_type: formData.school_type || 'Senior Secondary',
           schoole_gmail: formData.schoole_gmail.trim().toLowerCase() || null,
+          school_base_url: cleanSlug || null,
           logo_url: formData.logo_url.trim() || null,
-          is_private: Boolean(formData.is_private),
-          is_approved: Boolean(formData.is_approved),
-          is_gdrive_allowed: Boolean(formData.is_gdrive_allowed),
-          is_import_export_allowed: Boolean(formData.is_import_export_allowed),
-          allowed_count_wing: Number(formData.allowed_count_wing) || 7,
-          is_email_service: Boolean(formData.is_email_service),
-          is_collaburation_allowed: Boolean(formData.is_collaburation_allowed),
-          primery_fee: Number(formData.primery_fee) || 550,
-          secondary_fee: Number(formData.secondary_fee) || 750,
-          senior_secondary_fee: Number(formData.senior_secondary_fee) || 950,
-          total_class: Number(formData.total_class) || 5,
-          is_computer_lab: Boolean(formData.is_computer_lab),
-          is_library: Boolean(formData.is_library),
-          youtub_link: formData.youtub_link.trim() || null,
-          insta_link: formData.insta_link.trim() || null,
-          facebook_link: formData.facebook_link.trim() || null,
+          is_private: formData.is_private ? 1 : 0,
+          is_approved: formData.is_approved ? 1 : 0,
           loc_state: formData.loc_state.trim() || null,
           loc_district: formData.loc_district.trim() || null,
           loc_city_village: formData.loc_city_village.trim() || null,
@@ -513,25 +516,16 @@ export default function AllSchoolsInfo() {
           user_uuid: formData.user_uuid.trim() || null,
         };
 
-        const { data, error: updateError } = await supabase
-          .from('OurSchools')
-          .update(updatePayload)
-          .eq('school_id', editingSchool.school_id)
-          .select();
-
-        if (updateError) throw updateError;
-        if (!data || data.length === 0) {
-          throw new Error(
-            'No row was updated. Check your Supabase RLS UPDATE policy on OurSchools.'
-          );
+        const res = await updateTursoSchool(editingSchool.school_id, updatePayload);
+        if (res.error || !res.data) {
+          throw new Error(res.error || 'Could not update school in Turso.');
         }
 
-        const updatedRow = data[0] as SchoolRecord;
+        const updatedRow = mapTursoSchoolToRecord(res.data);
         setSchools((prev) =>
           prev.map((item) => (item.school_id === updatedRow.school_id ? updatedRow : item))
         );
 
-        // Sync SchoolInfo to Turso
         await saveTursoSchoolInfo(updatedRow.school_id, {
           total_class: Number(formData.total_class) || 5,
           primery_class_fee: Number(formData.primery_fee) || 550,
@@ -551,9 +545,9 @@ export default function AllSchoolsInfo() {
           return formData.is_active ? without : [...without, updatedRow.school_id];
         });
 
-        showMessageBox('success', 'School Updated', `"${updatedRow.school_title}" has been saved.`);
+        showMessageBox('success', 'School Updated', `"${updatedRow.school_title}" saved to Turso.`);
       } else {
-        // 1. Provision auth.users account + public.school_user_info row (role = 'School')
+        // 1. Provision Supabase auth.users + Turso school_user_info (role = 'School')
         const provisioned = await provisionSupabaseAccountAndProfile({
           email: formData.schoole_gmail.trim(),
           password: formData.account_password,
@@ -561,7 +555,7 @@ export default function AllSchoolsInfo() {
           role: 'School',
         });
 
-        // 2. Build ERD-exact payloads for OurSchools & SchoolInfo with auth user_uuid
+        // 2. Build payloads for Turso OurSchools & SchoolInfo
         const { ourSchoolsRow, buildSchoolInfoRow } = buildSchoolAndInfoPayloads({
           school_title: formData.school_title,
           school_manager: formData.school_manager,
@@ -575,6 +569,7 @@ export default function AllSchoolsInfo() {
           school_type: formData.school_type,
           is_approved: formData.is_approved,
           logo_url: formData.logo_url,
+          school_base_url: cleanSlug,
           total_class: Number(formData.total_class) || 5,
           primery_class_fee: Number(formData.primery_fee) || 550,
           seconday_class_fee: Number(formData.secondary_fee) || 750,
@@ -588,58 +583,40 @@ export default function AllSchoolsInfo() {
           school_mission: formData.school_mission,
         });
 
-        // Include platform feature controls when inserting into OurSchools
-        const insertPayload = {
+        const createRes = await createTursoSchool({
           ...ourSchoolsRow,
-          is_gdrive_allowed: Boolean(formData.is_gdrive_allowed),
-          is_import_export_allowed: Boolean(formData.is_import_export_allowed),
-          allowed_count_wing: Number(formData.allowed_count_wing) || 7,
-          is_email_service: Boolean(formData.is_email_service),
-          is_collaburation_allowed: Boolean(formData.is_collaburation_allowed),
-        };
-
-        const { data, error: insertError } = await supabase
-          .from('OurSchools')
-          .insert([insertPayload])
-          .select();
-
-        if (insertError) throw insertError;
-        const createdRow = data?.[0] as SchoolRecord | undefined;
-
-        if (createdRow) {
-          // 3. Save companion SchoolInfo profile to Turso linked by school_id
-          const infoRow = buildSchoolInfoRow(createdRow.school_id);
-          await saveTursoSchoolInfo(createdRow.school_id, {
-            total_class: infoRow.total_class,
-            primery_class_fee: infoRow.primery_class_fee,
-            seconday_class_fee: infoRow.seconday_class_fee,
-            insta_id_link: infoRow.insta_id_link,
-            facebook_link: infoRow.facebook_link,
-            youtube_link: infoRow.youtube_link,
-            is_computer_lab: infoRow.is_computer_lab ? 1 : 0,
-            is_library: infoRow.is_library ? 1 : 0,
-            about_school: infoRow.about_school,
-            school_vission: infoRow.school_vission,
-            school_mission: infoRow.school_mission,
-          });
-
-          setSchools((prev) =>
-            prev.some((item) => item.school_id === createdRow.school_id)
-              ? prev
-              : [createdRow, ...prev]
-          );
-
-          if (!formData.is_active) {
-            updateInactiveIds((prev) =>
-              prev.includes(createdRow.school_id) ? prev : [...prev, createdRow.school_id]
-            );
-          }
+          school_base_url: cleanSlug || ourSchoolsRow.school_base_url,
+        });
+        if (createRes.error || !createRes.data) {
+          throw new Error(createRes.error || 'Could not create school in Turso.');
         }
+
+        const createdRow = mapTursoSchoolToRecord(createRes.data);
+        const infoRow = buildSchoolInfoRow(createdRow.school_id);
+        await saveTursoSchoolInfo(createdRow.school_id, {
+          total_class: infoRow.total_class,
+          primery_class_fee: infoRow.primery_class_fee,
+          seconday_class_fee: infoRow.seconday_class_fee,
+          insta_id_link: infoRow.insta_id_link,
+          facebook_link: infoRow.facebook_link,
+          youtube_link: infoRow.youtube_link,
+          is_computer_lab: infoRow.is_computer_lab ? 1 : 0,
+          is_library: infoRow.is_library ? 1 : 0,
+          about_school: infoRow.about_school,
+          school_vission: infoRow.school_vission,
+          school_mission: infoRow.school_mission,
+        });
+
+        setSchools((prev) =>
+          prev.some((item) => item.school_id === createdRow.school_id)
+            ? prev
+            : [createdRow, ...prev]
+        );
 
         showMessageBox(
           'success',
           'School & Account Created',
-          `"${ourSchoolsRow.school_title}" created with user_uuid ${provisioned.user_uuid.slice(0, 8)}... in auth.users, school_user_info, OurSchools, and SchoolInfo.`
+          `"${createdRow.school_title}" created in Supabase Auth + Turso OurSchools (/${createdRow.slug}).`
         );
       }
 
@@ -712,7 +689,7 @@ export default function AllSchoolsInfo() {
     );
   };
 
-  const requestDeleteOne = (school: SchoolRecord) => {
+  const requestDeleteOne = (school: SchoolWithSlug) => {
     setConfirmDialog({
       title: 'Delete School',
       message: `Are you sure you want to permanently delete "${school.school_title || 'this school'}"? This action cannot be undone.`,
@@ -720,14 +697,9 @@ export default function AllSchoolsInfo() {
       tone: 'danger',
       onConfirm: async () => {
         setBusyId(school.school_id);
-        const supabase = SupaBaseClientFunction();
         try {
-          const { error: deleteError } = await supabase
-            .from('OurSchools')
-            .delete()
-            .eq('school_id', school.school_id);
-
-          if (deleteError) throw deleteError;
+          const res = await deleteTursoSchool(school.school_id);
+          if (res.error) throw new Error(res.error);
 
           setSchools((prev) => prev.filter((item) => item.school_id !== school.school_id));
           setSelectedIds((prev) => prev.filter((id) => id !== school.school_id));
@@ -735,7 +707,7 @@ export default function AllSchoolsInfo() {
           showMessageBox(
             'success',
             'School Deleted',
-            `"${school.school_title || 'School'}" was removed.`
+            `"${school.school_title || 'School'}" was removed from Turso.`
           );
         } catch (err: unknown) {
           showMessageBox(
@@ -773,13 +745,11 @@ export default function AllSchoolsInfo() {
       tone: 'danger',
       onConfirm: async () => {
         setBulkBusy(true);
-        const supabase = SupaBaseClientFunction();
         try {
-          const { error: bulkDeleteError } = await supabase
-            .from('OurSchools')
-            .delete()
-            .in('school_id', selectedIds);
-          if (bulkDeleteError) throw bulkDeleteError;
+          for (const id of selectedIds) {
+            const res = await deleteTursoSchool(id);
+            if (res.error) throw new Error(res.error);
+          }
           const deletedSet = new Set(selectedIds);
           const deletedCount = selectedIds.length;
           setSchools((prev) => prev.filter((item) => !deletedSet.has(item.school_id)));
@@ -788,7 +758,7 @@ export default function AllSchoolsInfo() {
           showMessageBox(
             'success',
             'Schools Deleted',
-            `${deletedCount} selected school(s) have been deleted.`
+            `${deletedCount} selected school(s) have been deleted from Turso.`
           );
         } catch (err: unknown) {
           showMessageBox(
@@ -1182,6 +1152,16 @@ export default function AllSchoolsInfo() {
 
                   <div className="space-y-1 text-xs text-slate-600">
                     <p>
+                      <span className="font-semibold text-slate-700">Public Microsite:</span>{' '}
+                      <Link
+                        to={`/${school.slug || extractSchoolSlug(school.school_base_url || school.school_title)}`}
+                        className="font-mono text-indigo-700 hover:underline"
+                      >
+                        {UNIVERSAL_SCHOOL_BASE_URL}/
+                        {school.slug || extractSchoolSlug(school.school_base_url || school.school_title)}
+                      </Link>
+                    </p>
+                    <p>
                       <span className="font-semibold text-slate-700">Manager:</span>{' '}
                       {school.school_manager || '—'} ·{' '}
                       <span className="font-semibold text-slate-700">Email:</span>{' '}
@@ -1192,11 +1172,6 @@ export default function AllSchoolsInfo() {
                       {[school.loc_city_village, school.loc_district, school.loc_state]
                         .filter(Boolean)
                         .join(', ') || 'Not specified'}
-                    </p>
-                    <p className="font-mono tabular-nums">
-                      Wings: {school.allowed_count_wing ?? 7} · Classes: {school.total_class ?? 0} ·
-                      Fees: ₹{school.primery_fee ?? 450} / ₹{school.secondary_fee ?? 550} / ₹
-                      {school.senior_secondary_fee ?? 750}
                     </p>
                   </div>
 
@@ -1350,6 +1325,18 @@ export default function AllSchoolsInfo() {
                     />
                   </div>
                 )}
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Public Website Slug (school_base_url → {UNIVERSAL_SCHOOL_BASE_URL}/&lt;slug&gt;)
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.school_base_url}
+                    onChange={(e) => setFormData({ ...formData, school_base_url: e.target.value })}
+                    placeholder="e.g. greenwood-academy"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-sm"
+                  />
+                </div>
                 <div className={editingSchool ? 'sm:col-span-2' : ''}>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
                     School Logo URL (logo_url — Google Drive public link)
@@ -1700,7 +1687,10 @@ export default function AllSchoolsInfo() {
                 </select>
               </div>
 
-              {(userForm.user_role === 'Teacher' || userForm.user_role === 'Student') && (
+              {(userForm.user_role === 'Teacher' ||
+                userForm.user_role === 'Student' ||
+                userForm.user_role === 'Wing' ||
+                userForm.user_role === 'OutReach') && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
                     Assigned School (optional)

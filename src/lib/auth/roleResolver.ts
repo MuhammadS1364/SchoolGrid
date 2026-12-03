@@ -7,6 +7,7 @@ export const ROLES = {
   WING: 'Wing',
   TEACHER: 'Teacher',
   STUDENT: 'Student',
+  OUTREACH: 'OutReach',
 } as const;
 
 export type AppRole = (typeof ROLES)[keyof typeof ROLES] | string;
@@ -17,6 +18,7 @@ export const DASHBOARD_PATHS: Record<string, string> = {
   [ROLES.WING]: '/wing-dashboard',
   [ROLES.TEACHER]: '/teacher-dashboard',
   [ROLES.STUDENT]: '/student-dashboard',
+  [ROLES.OUTREACH]: '/outreach-dashboard',
 };
 
 export interface SchoolUserProfile {
@@ -34,13 +36,14 @@ export interface RoleAccessResult {
   role: string;
   dashboardPath: string;
   schoolId: string | null;
+  wingCode?: string | null;
   teacherId?: string | null;
   studentAddNo?: string | null;
   classId?: string | null;
   fullName: string | null;
   profileUuid: string | null;
   isActive: boolean;
-  source: 'school_user_profile' | 'our_schools' | 'metadata' | 'email_fallback';
+  source: 'turso_school_user_info' | 'school_user_profile' | 'our_schools' | 'metadata' | 'email_fallback';
 }
 
 export function isGmailAddress(email?: string | null): boolean {
@@ -78,6 +81,14 @@ export function normalizeRole(rawRole?: unknown): string | null {
   ) {
     return ROLES.WING;
   }
+  if (
+    cleaned === 'outreach' ||
+    cleaned === 'out_reach' ||
+    cleaned === 'outreach_officer' ||
+    cleaned === 'outreach_admin'
+  ) {
+    return ROLES.OUTREACH;
+  }
   if (cleaned === 'teacher' || cleaned === 'staff' || cleaned === 'faculty') {
     return ROLES.TEACHER;
   }
@@ -93,7 +104,7 @@ export function getDashboardPathForRole(role: string): string {
 
 export function canAccessDashboard(
   role: string | null | undefined,
-  requiredArea: 'SuperAdmin' | 'School' | 'Wing' | 'Teacher' | 'Student'
+  requiredArea: 'SuperAdmin' | 'School' | 'Wing' | 'Teacher' | 'Student' | 'OutReach'
 ): boolean {
   const normalized = normalizeRole(role);
   if (!normalized) return false;
@@ -101,6 +112,7 @@ export function canAccessDashboard(
   if (requiredArea === 'SuperAdmin') return false;
   if (requiredArea === 'School') return normalized === ROLES.SCHOOL;
   if (requiredArea === 'Wing') return normalized === ROLES.WING || normalized === ROLES.SCHOOL;
+  if (requiredArea === 'OutReach') return normalized === ROLES.OUTREACH || normalized === ROLES.SCHOOL;
   if (requiredArea === 'Teacher') return normalized === ROLES.TEACHER;
   if (requiredArea === 'Student') return normalized === ROLES.STUDENT;
   return false;
@@ -111,6 +123,9 @@ export function inferRoleFromEmail(email?: string | null): string {
   const lower = email.trim().toLowerCase();
   if (lower.startsWith('superadmin') || lower.startsWith('admin@')) {
     return ROLES.SUPER_ADMIN;
+  }
+  if (lower.startsWith('outreach') || lower.includes('.outreach@')) {
+    return ROLES.OUTREACH;
   }
   if (lower.startsWith('wing') || lower.includes('.wing@')) {
     return ROLES.WING;
@@ -378,7 +393,63 @@ export async function resolveUserRoleAccess(
   const accessToken = options?.accessToken ?? null;
   const metaSchoolId = options?.metadataSchoolId?.trim() || null;
 
-  // 1. Primary authoritative lookup: public.school_user_info matched by user_uuid = auth.users.id
+  // 0. Primary authoritative Turso lookup: Supabase Auth JWT -> Turso `school_user_info` + linked entity
+  if (accessToken && clientOverride === undefined && typeof fetch === 'function') {
+    try {
+      const res = await fetch('/api/turso/auth/resolve', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (res.status === 403) {
+        const errJson = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+        if (errJson?.error?.message?.toLowerCase().includes('inactive')) {
+          throw new Error(errJson.error.message);
+        }
+      }
+      if (res.ok) {
+        const json = (await res.json()) as {
+          success?: boolean;
+          data?: {
+            userId: string;
+            role: string;
+            dashboardPath: string;
+            schoolId: string | null;
+            wingCode?: string | null;
+            teacherId?: string | null;
+            studentAddNo?: string | null;
+            classId?: string | null;
+            fullName: string | null;
+            profileUuid: string | null;
+            isActive: boolean;
+          };
+        };
+        if (json.success && json.data?.role) {
+          const normalized = normalizeRole(json.data.role) ?? json.data.role;
+          return {
+            userId: json.data.userId || userId,
+            role: normalized,
+            dashboardPath: json.data.dashboardPath || getDashboardPathForRole(normalized),
+            schoolId: normalized === ROLES.SUPER_ADMIN ? null : json.data.schoolId ?? metaSchoolId,
+            wingCode: json.data.wingCode ?? null,
+            teacherId: json.data.teacherId ?? null,
+            studentAddNo: json.data.studentAddNo ?? null,
+            classId: json.data.classId ?? null,
+            fullName: json.data.fullName ?? null,
+            profileUuid: json.data.profileUuid ?? null,
+            isActive: json.data.isActive !== false,
+            source: 'turso_school_user_info',
+          };
+        }
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.toLowerCase().includes('inactive')) {
+        throw err;
+      }
+      // Fall through to Supabase/mock lookup if running isolated unit tests without backend
+    }
+  }
+
+  // 1. Secondary/test lookup: school_user_info matched by user_uuid = auth.users.id
   if (supabase && userId) {
     for (const profileTable of ['school_user_info', 'school_user_profile'] as const) {
       try {

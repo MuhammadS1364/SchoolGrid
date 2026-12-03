@@ -2,11 +2,18 @@ import { useCallback, useEffect, useState } from 'react';
 import { Navigate, Outlet, useSearchParams } from 'react-router-dom';
 import {
   Activity,
-  Building2,
+  BarChart3,
+  Calendar,
+  Compass,
   CreditCard,
+  FolderOpen,
+  GraduationCap,
+  HardDrive,
   LayoutDashboard,
   School,
   Settings,
+  ShieldCheck,
+  Sparkles,
   Users,
 } from 'lucide-react';
 import Sidebar, { type NavItem } from '../../GlobalComponents/SideBar';
@@ -17,15 +24,21 @@ import { isUsingMockSupabase } from '../../lib/SupaBaseClient/SupaBaseClientFunc
 const COLLAPSE_KEY = 'sidebar-collapsed';
 const BASE = '/super-admin-dashboard';
 
-/* Nav options live here and are sent to the Sidebar. First item = home. */
 const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', to: BASE, icon: LayoutDashboard },
   { label: 'Schools', to: `${BASE}/schools`, icon: School },
-  { label: 'Onboarding & Tenants', to: `${BASE}/onboarding`, icon: Building2 },
-  { label: 'Services & Approvals', to: `${BASE}/services`, icon: CreditCard },
+  { label: 'Teachers', to: `${BASE}/teachers`, icon: GraduationCap },
   { label: 'Students', to: `${BASE}/students`, icon: Users },
-  { label: 'Audit & Outbox', to: `${BASE}/audit-outbox`, icon: Activity },
-  { label: 'Platform Settings', to: `${BASE}/settings`, icon: Settings },
+  { label: 'Programmes', to: `${BASE}/programmes`, icon: Calendar },
+  { label: 'Wings', to: `${BASE}/wings`, icon: Sparkles },
+  { label: 'OutReach', to: `${BASE}/outreach`, icon: Compass, badge: 'Soon' },
+  { label: 'Audit Logs', to: `${BASE}/audit-outbox`, icon: Activity },
+  { label: 'Analytics', to: `${BASE}/analytics`, icon: BarChart3 },
+  { label: 'Storage', to: `${BASE}/storage`, icon: HardDrive },
+  { label: 'Drive Settings', to: `${BASE}/drive-settings`, icon: FolderOpen },
+  { label: 'Settings', to: `${BASE}/settings`, icon: Settings },
+  { label: 'Plans & Services', to: `${BASE}/services`, icon: CreditCard },
+  { label: 'Users', to: `${BASE}/users`, icon: ShieldCheck },
 ];
 
 const readCollapsed = (): boolean => {
@@ -60,12 +73,10 @@ export default function SuperAdminDashBoard() {
     );
   }
 
-  // Strictly block non-SuperAdmin authenticated users from viewing the full platform database
   if (user && !canAccessDashboard(role, 'SuperAdmin')) {
     return <Navigate to={dashboardPath} replace />;
   }
 
-  // Require login when connected to live Supabase (allow unauthenticated preview only in sandbox mode)
   if (!user && !isSandboxPreview) {
     return <Navigate to="/login" replace />;
   }

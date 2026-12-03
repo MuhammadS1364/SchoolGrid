@@ -89,19 +89,21 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
 export async function fetchTursoSchoolInfo(schoolId: string): Promise<TursoSchoolInfo | null> {
   if (!schoolId) return null;
 
-  // 1. Primary: Turso via Express API
-  if (!isUsingMockSupabase()) {
-    try {
-      const res = await fetch(`/api/turso/school-info/${encodeURIComponent(schoolId)}`);
-      if (res.ok) {
-        const json = (await res.json()) as { success?: boolean; data?: Record<string, unknown> | null };
-        if (json.success && json.data) {
-          return normalizeTursoSchoolInfo(json.data);
-        }
+  // 1. Primary: Turso via Express API (works in both authenticated & sandbox preview modes)
+  try {
+    const headers = await getAuthHeaders();
+    const qs = headers.Authorization ? '' : '?sandbox=1';
+    const res = await fetch(`/api/turso/school-info/${encodeURIComponent(schoolId)}${qs}`, {
+      headers,
+    });
+    if (res.ok) {
+      const json = (await res.json()) as { success?: boolean; data?: Record<string, unknown> | null };
+      if (json.success && json.data) {
+        return normalizeTursoSchoolInfo(json.data);
       }
-    } catch {
-      // Fallback below
     }
+  } catch {
+    // Fallback below
   }
 
   // 2. Fallback: mock / Supabase SchoolInfo table if present
@@ -197,27 +199,27 @@ export async function fetchTursoSchoolClasses(params: {
   teacherIds?: string[];
   classId?: string | null;
 }): Promise<TursoSchoolClass[]> {
-  if (!isUsingMockSupabase()) {
-    try {
-      const qs = new URLSearchParams();
-      if (params.classId) qs.set('classId', params.classId);
-      if (params.schoolId) qs.set('schoolId', params.schoolId);
-      if (params.teacherIds && params.teacherIds.length > 0) {
-        qs.set('teacherIds', params.teacherIds.join(','));
-      }
-      const res = await fetch(`/api/turso/school-classes?${qs.toString()}`);
-      if (res.ok) {
-        const json = (await res.json()) as {
-          success?: boolean;
-          data?: Array<Record<string, unknown>>;
-        };
-        if (json.success && Array.isArray(json.data)) {
-          return json.data.map(normalizeTursoSchoolClass);
-        }
-      }
-    } catch {
-      // Fallback below
+  try {
+    const headers = await getAuthHeaders();
+    const qs = new URLSearchParams();
+    if (params.classId) qs.set('classId', params.classId);
+    if (params.schoolId) qs.set('schoolId', params.schoolId);
+    if (params.teacherIds && params.teacherIds.length > 0) {
+      qs.set('teacherIds', params.teacherIds.join(','));
     }
+    if (!headers.Authorization) qs.set('sandbox', '1');
+    const res = await fetch(`/api/turso/school-classes?${qs.toString()}`, { headers });
+    if (res.ok) {
+      const json = (await res.json()) as {
+        success?: boolean;
+        data?: Array<Record<string, unknown>>;
+      };
+      if (json.success && Array.isArray(json.data)) {
+        return json.data.map(normalizeTursoSchoolClass);
+      }
+    }
+  } catch {
+    // Fallback below
   }
 
   // Fallback for sandbox/mock mode

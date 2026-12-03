@@ -48,13 +48,23 @@ async function startServer() {
   // Dynamic XML Sitemap combining static public routes + active Turso school portals
   app.get('/sitemap.xml', async (_req: Request, res: Response) => {
     try {
-      const activeSchools = await db.execute(
-        `SELECT s.slug, s.updated_at
-         FROM schools s
-         LEFT JOIN school_settings ss ON ss.school_id = s.id
-         WHERE s.status = 'active' AND s.deleted_at IS NULL AND COALESCE(ss.public_site_enabled, 1) = 1
-         ORDER BY s.name ASC`
-      );
+      const [activeSchools, approvedTursoSchools] = await Promise.all([
+        db.execute(
+          `SELECT s.slug, s.updated_at
+           FROM schools s
+           LEFT JOIN school_settings ss ON ss.school_id = s.id
+           WHERE s.status = 'active' AND s.deleted_at IS NULL AND COALESCE(ss.public_site_enabled, 1) = 1
+           ORDER BY s.name ASC`
+        ),
+        db
+          .execute(
+            `SELECT \`school_base_url\`, \`created_at\`
+             FROM \`OurSchools\`
+             WHERE \`is_approved\` = 1 AND \`school_base_url\` IS NOT NULL AND TRIM(\`school_base_url\`) != ''
+             ORDER BY \`school_title\` ASC`
+          )
+          .catch(() => ({ rows: [] })),
+      ]);
 
       const today = new Date().toISOString().slice(0, 10);
       const staticUrls = [
@@ -66,12 +76,39 @@ async function startServer() {
         { loc: `${CANONICAL_BASE_URL}/terms`, changefreq: 'yearly', priority: '0.4', lastmod: today },
       ];
 
-      const schoolUrls = activeSchools.rows.map((row) => ({
-        loc: `${CANONICAL_BASE_URL}/s/${encodeURIComponent(String(row.slug))}`,
-        changefreq: 'weekly',
-        priority: '0.8',
-        lastmod: String(row.updated_at || today).slice(0, 10),
-      }));
+      const seenLocs = new Set<string>(staticUrls.map((u) => u.loc));
+      const schoolUrls: Array<{ loc: string; changefreq: string; priority: string; lastmod: string }> = [];
+
+      for (const row of approvedTursoSchools.rows) {
+        const rawSlug = String(row.school_base_url || '')
+          .replace(/^https?:\/\/[^/]+/i, '')
+          .replace(/^\/+/, '')
+          .replace(/\/+$/, '');
+        if (!rawSlug) continue;
+        const loc = `${CANONICAL_BASE_URL}/${encodeURIComponent(rawSlug)}`;
+        if (seenLocs.has(loc)) continue;
+        seenLocs.add(loc);
+        schoolUrls.push({
+          loc,
+          changefreq: 'weekly',
+          priority: '0.85',
+          lastmod: today,
+        });
+      }
+
+      for (const row of activeSchools.rows) {
+        const slug = String(row.slug || '').trim();
+        if (!slug) continue;
+        const loc = `${CANONICAL_BASE_URL}/${encodeURIComponent(slug)}`;
+        if (seenLocs.has(loc)) continue;
+        seenLocs.add(loc);
+        schoolUrls.push({
+          loc,
+          changefreq: 'weekly',
+          priority: '0.8',
+          lastmod: String(row.updated_at || today).slice(0, 10),
+        });
+      }
 
       const entries = [...staticUrls, ...schoolUrls]
         .map(

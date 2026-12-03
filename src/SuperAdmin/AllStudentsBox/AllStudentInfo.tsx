@@ -1,18 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Search, Users, RotateCcw } from 'lucide-react';
-import SupaBaseClientFunction, {
-  formatSupabaseError,
-} from '../../lib/SupaBaseClient/SupaBaseClientFunction';
-import type {
-  SchoolRecord,
-  StudentsBoxRecord,
-} from '../../lib/SupaBaseClient/mockSupabase';
-import { listAllSchoolRecords } from '../../lib/services/schoolDirectoryStore';
-import { applyRealtimeChange, useRealtimeTables } from '../../lib/realtime/useRealtimeTable';
+import { RotateCcw, Search, Users } from 'lucide-react';
+import {
+  fetchTursoSchools,
+  fetchTursoStudents,
+  type TursoOurSchool,
+  type TursoStudent,
+} from '../../lib/services/tursoCoreClient';
 
 export default function AllStudentsInfo() {
-  const [students, setStudents] = useState<StudentsBoxRecord[]>([]);
-  const [schools, setSchools] = useState<SchoolRecord[]>([]);
+  const [students, setStudents] = useState<TursoStudent[]>([]);
+  const [schools, setSchools] = useState<TursoOurSchool[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -22,46 +19,23 @@ export default function AllStudentsInfo() {
   const [selectedSchoolId, setSelectedSchoolId] = useState('ALL');
   const [selectedStatus, setSelectedStatus] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
 
-  const loadDirectory = useCallback(async (showSpinner = false) => {
-    if (showSpinner) setLoading(true);
+  const loadDirectory = useCallback(async () => {
+    setLoading(true);
     setError(null);
-    const supabase = SupaBaseClientFunction();
-    try {
-      const [studentsRes, schoolsRes] = await Promise.all([
-        listAllSchoolRecords<StudentsBoxRecord>('StudentsBox'),
-        supabase.from('OurSchools').select('*').order('school_title', { ascending: true }),
-      ]);
-      if (schoolsRes.error) throw schoolsRes.error;
-      if (studentsRes.error) throw new Error(studentsRes.error);
-      setSchools((schoolsRes.data as SchoolRecord[]) ?? []);
-      setStudents(studentsRes.data);
-    } catch (err: unknown) {
-      setError(formatSupabaseError(err, 'Failed to load students directory.'));
-    } finally {
-      if (showSpinner) setLoading(false);
-    }
+    const [studentsRes, schoolsRes] = await Promise.all([
+      fetchTursoStudents(),
+      fetchTursoSchools(),
+    ]);
+    if (studentsRes.error) setError(studentsRes.error);
+    else if (schoolsRes.error) setError(schoolsRes.error);
+    setStudents(studentsRes.data ?? []);
+    setSchools(schoolsRes.data ?? []);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
-    void loadDirectory(true);
+    void loadDirectory();
   }, [loadDirectory]);
-
-  useRealtimeTables(
-    'superadmin-all-students',
-    [
-      {
-        table: 'StudentsBox',
-        onChange: (payload) =>
-          setStudents((prev) => applyRealtimeChange<StudentsBoxRecord>(prev, payload, 'AddNo')),
-      },
-      {
-        table: 'OurSchools',
-        onChange: (payload) =>
-          setSchools((prev) => applyRealtimeChange<SchoolRecord>(prev, payload, 'school_id')),
-      },
-    ],
-    { onResync: () => void loadDirectory(false) }
-  );
 
   const schoolMap = useMemo(
     () => new Map(schools.map((s) => [s.school_id, s])),
@@ -70,12 +44,8 @@ export default function AllStudentsInfo() {
 
   const stateOptions = useMemo(() => {
     const set = new Set<string>();
-    schools.forEach((s) => {
-      if (s.loc_state?.trim()) set.add(s.loc_state.trim());
-    });
-    students.forEach((st) => {
-      if (st.StnState?.trim()) set.add(st.StnState.trim());
-    });
+    schools.forEach((s) => s.loc_state?.trim() && set.add(s.loc_state.trim()));
+    students.forEach((st) => st.StnState?.trim() && set.add(st.StnState.trim()));
     return Array.from(set).sort();
   }, [schools, students]);
 
@@ -92,13 +62,15 @@ export default function AllStudentsInfo() {
     return Array.from(set).sort();
   }, [schools, students, selectedState]);
 
-  const schoolOptions = useMemo(() => {
-    return schools.filter((s) => {
-      if (selectedState !== 'ALL' && s.loc_state?.trim() !== selectedState) return false;
-      if (selectedDistrict !== 'ALL' && s.loc_district?.trim() !== selectedDistrict) return false;
-      return true;
-    });
-  }, [schools, selectedState, selectedDistrict]);
+  const schoolOptions = useMemo(
+    () =>
+      schools.filter((s) => {
+        if (selectedState !== 'ALL' && s.loc_state?.trim() !== selectedState) return false;
+        if (selectedDistrict !== 'ALL' && s.loc_district?.trim() !== selectedDistrict) return false;
+        return true;
+      }),
+    [schools, selectedState, selectedDistrict]
+  );
 
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -106,12 +78,13 @@ export default function AllStudentsInfo() {
       const school = st.school_id ? schoolMap.get(st.school_id) : undefined;
       const stState = (school?.loc_state || st.StnState || '').trim();
       const stDistrict = (school?.loc_district || st.StnDistrict || '').trim();
+      const active = Boolean(st.IsActive);
 
       if (selectedState !== 'ALL' && stState !== selectedState) return false;
       if (selectedDistrict !== 'ALL' && stDistrict !== selectedDistrict) return false;
       if (selectedSchoolId !== 'ALL' && st.school_id !== selectedSchoolId) return false;
-      if (selectedStatus === 'ACTIVE' && st.IsActive === false) return false;
-      if (selectedStatus === 'INACTIVE' && st.IsActive !== false) return false;
+      if (selectedStatus === 'ACTIVE' && !active) return false;
+      if (selectedStatus === 'INACTIVE' && active) return false;
 
       if (!q) return true;
       return [
@@ -148,7 +121,7 @@ export default function AllStudentsInfo() {
       <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            All Students (StudentsBox)
+            All Students (Turso StudentsBox)
           </h1>
           <p className="mt-1 text-sm text-slate-500 tabular-nums">
             Showing {filteredStudents.length} of {students.length} students across {schools.length}{' '}
@@ -202,7 +175,7 @@ export default function AllStudentsInfo() {
               setSelectedDistrict('ALL');
               setSelectedSchoolId('ALL');
             }}
-            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
           >
             <option value="ALL">All States</option>
             {stateOptions.map((st) => (
@@ -214,10 +187,7 @@ export default function AllStudentsInfo() {
         </div>
 
         <div>
-          <label
-            htmlFor="student-district-filter"
-            className="mb-1 block text-xs font-medium text-slate-600"
-          >
+          <label htmlFor="student-district-filter" className="mb-1 block text-xs font-medium text-slate-600">
             District
           </label>
           <select
@@ -227,7 +197,7 @@ export default function AllStudentsInfo() {
               setSelectedDistrict(e.target.value);
               setSelectedSchoolId('ALL');
             }}
-            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
           >
             <option value="ALL">All Districts</option>
             {districtOptions.map((d) => (
@@ -239,17 +209,14 @@ export default function AllStudentsInfo() {
         </div>
 
         <div>
-          <label
-            htmlFor="student-school-filter"
-            className="mb-1 block text-xs font-medium text-slate-600"
-          >
+          <label htmlFor="student-school-filter" className="mb-1 block text-xs font-medium text-slate-600">
             School
           </label>
           <select
             id="student-school-filter"
             value={selectedSchoolId}
             onChange={(e) => setSelectedSchoolId(e.target.value)}
-            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
           >
             <option value="ALL">All Schools</option>
             {schoolOptions.map((sc) => (
@@ -286,10 +253,6 @@ export default function AllStudentsInfo() {
           <div className="p-10 text-center">
             <Users className="mx-auto h-8 w-8 text-slate-300" />
             <p className="mt-2 text-sm font-medium text-slate-700">No students found</p>
-            <p className="mt-1 text-xs text-slate-500">
-              Students enrolled in <code className="font-mono">StudentsBox</code> from any School
-              Dashboard appear here automatically.
-            </p>
           </div>
         ) : (
           <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
@@ -306,6 +269,7 @@ export default function AllStudentsInfo() {
             <tbody className="divide-y divide-slate-100">
               {filteredStudents.map((st) => {
                 const school = st.school_id ? schoolMap.get(st.school_id) : undefined;
+                const active = Boolean(st.IsActive);
                 return (
                   <tr key={st.AddNo} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3 font-mono text-xs font-semibold text-indigo-700 tabular-nums">
@@ -334,10 +298,8 @@ export default function AllStudentsInfo() {
                       {st.Grand_Total_Points ?? 0} pts
                     </td>
                     <td className="px-4 py-3 text-xs font-semibold">
-                      <span
-                        className={st.IsActive !== false ? 'text-emerald-700' : 'text-slate-400'}
-                      >
-                        {st.IsActive !== false ? 'Active' : 'Inactive'}
+                      <span className={active ? 'text-emerald-700' : 'text-slate-400'}>
+                        {active ? 'Active' : 'Inactive'}
                       </span>
                     </td>
                   </tr>

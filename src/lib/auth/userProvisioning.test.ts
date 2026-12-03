@@ -6,13 +6,19 @@ import {
   buildSchoolAndInfoPayloads,
   buildTeacherInsertPayload,
   buildStudentInsertPayload,
+  buildWingInsertPayload,
+  DEFAULT_WING_LOGO_URL,
 } from './userProvisioning';
 
 describe('userProvisioning pure validation & ERD payload builders', () => {
-  it('normalizes SuperAdmin, School, Teacher, and Student roles cleanly', () => {
+  it('normalizes SuperAdmin, School, Wing, OutReach, Teacher, and Student roles cleanly', () => {
     assert.equal(normalizeProvisionableRole('SuperAdmi'), 'SuperAdmin');
     assert.equal(normalizeProvisionableRole('super_admin'), 'SuperAdmin');
     assert.equal(normalizeProvisionableRole('School'), 'School');
+    assert.equal(normalizeProvisionableRole('Wing'), 'Wing');
+    assert.equal(normalizeProvisionableRole('wing_manager'), 'Wing');
+    assert.equal(normalizeProvisionableRole('OutReach'), 'OutReach');
+    assert.equal(normalizeProvisionableRole('outreach_officer'), 'OutReach');
     assert.equal(normalizeProvisionableRole('Teacher'), 'Teacher');
     assert.equal(normalizeProvisionableRole('Student'), 'Student');
     assert.throws(() => normalizeProvisionableRole('Guest'), /Invalid role/);
@@ -185,5 +191,26 @@ describe('userProvisioning pure validation & ERD payload builders', () => {
         }),
       /stn_user_id/
     );
+  });
+
+  it('builds SchoolWings payload with default crest logo and normalizes school_base_url', () => {
+    const { ourSchoolsRow } = buildSchoolAndInfoPayloads({
+      school_title: 'Sunrise Academy',
+      user_uuid: 'auth-school-2',
+      schoole_gmail: 'sunrise@gmail.com',
+      school_base_url: 'https://ms-school-grid.vercel.app/Sunrise Academy/',
+    });
+    assert.equal(ourSchoolsRow.school_base_url, 'sunrise-academy');
+
+    const wing = buildWingInsertPayload({
+      wing_code: 'gw stem',
+      wing_title: 'STEM Wing',
+      wing_email: 'STEM@Greenwood.edu',
+      wing_school_id: 'sch_greenwood_001',
+      wing_user_id: 'auth-wing-1',
+    });
+    assert.equal(wing.wing_code, 'GW-STEM');
+    assert.equal(wing.wing_email, 'stem@greenwood.edu');
+    assert.equal(wing.wing_logo, DEFAULT_WING_LOGO_URL);
   });
 });

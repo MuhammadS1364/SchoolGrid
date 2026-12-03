@@ -6,23 +6,24 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import SupaBaseClientFunction from '../lib/SupaBaseClient/SupaBaseClientFunction';
 import type { SchoolRecord } from '../lib/SupaBaseClient/mockSupabase';
-import {
-  applyRealtimeChange,
-  useRealtimeTables,
-} from '../lib/realtime/useRealtimeTable';
 import { useAuth } from '../lib/auth/AuthContext';
 import { ROLES } from '../lib/auth/roleResolver';
 import {
   fetchTursoSchoolInfo,
   type TursoSchoolInfo,
 } from '../lib/services/tursoSchoolData';
+import {
+  extractSchoolSlug,
+  fetchTursoSchoolById,
+  fetchTursoSchools,
+  type TursoOurSchool,
+} from '../lib/services/tursoCoreClient';
 
 interface SchoolContextValue {
-  school: SchoolRecord | null;
+  school: (SchoolRecord & { school_base_url?: string | null; slug?: string }) | null;
   schoolInfo: TursoSchoolInfo | null;
-  allSchools: SchoolRecord[];
+  allSchools: Array<SchoolRecord & { school_base_url?: string | null; slug?: string }>;
   loading: boolean;
   canSwitchSchools: boolean;
   selectSchoolById: (schoolId: string) => void;
@@ -30,17 +31,57 @@ interface SchoolContextValue {
 }
 
 const SchoolContext = createContext<SchoolContextValue | null>(null);
-
 const ACTIVE_SCHOOL_KEY = 'schoolgrid_active_school_id';
+
+function toSchoolRecord(
+  row: TursoOurSchool
+): SchoolRecord & { school_base_url?: string | null; slug?: string } {
+  const slug = row.slug || extractSchoolSlug(row.school_base_url || row.school_title);
+  return {
+    school_id: row.school_id,
+    created_at: row.created_at ?? new Date().toISOString(),
+    school_title: row.school_title,
+    school_manager: row.school_manager ?? null,
+    is_private: Boolean(row.is_private),
+    loc_state: row.loc_state ?? null,
+    loc_district: row.loc_district ?? null,
+    loc_city_village: row.loc_city_village ?? null,
+    local_address: row.local_address ?? null,
+    user_uuid: row.user_uuid ?? null,
+    schoole_gmail: row.schoole_gmail ?? null,
+    school_type: row.school_type ?? 'Senior Secondary',
+    is_approved: row.is_approved === undefined ? true : Boolean(row.is_approved),
+    logo_url: row.logo_url ?? null,
+    school_base_url: row.school_base_url ?? slug,
+    slug,
+    is_gdrive_allowed: true,
+    is_import_export_allowed: true,
+    is_email_service: true,
+    is_collaburation_allowed: true,
+    allowed_count_wing: 7,
+    primery_fee: 550,
+    secondary_fee: 750,
+    senior_secondary_fee: 950,
+    youtub_link: null,
+    insta_link: null,
+    facebook_link: null,
+    total_class: Number(row.total_class ?? 5),
+    is_computer_lab: Boolean(row.is_computer_lab),
+    is_library: Boolean(row.is_library),
+  };
+}
 
 export function SchoolProvider({ children }: { children: ReactNode }) {
   const { user, userId, role, schoolId: profileSchoolId, loading: authLoading } = useAuth();
-  const [allSchools, setAllSchools] = useState<SchoolRecord[]>([]);
-  const [school, setSchool] = useState<SchoolRecord | null>(null);
+  const [allSchools, setAllSchools] = useState<
+    Array<SchoolRecord & { school_base_url?: string | null; slug?: string }>
+  >([]);
+  const [school, setSchool] = useState<
+    (SchoolRecord & { school_base_url?: string | null; slug?: string }) | null
+  >(null);
   const [schoolInfo, setSchoolInfo] = useState<TursoSchoolInfo | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Any logged-in non-SuperAdmin user is strictly locked to their own linked school_id
   const isLockedToOwnSchool = Boolean(user && role && role !== ROLES.SUPER_ADMIN);
   const canSwitchSchools = !isLockedToOwnSchool && allSchools.length > 1;
 
@@ -57,38 +98,26 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
     if (authLoading) return;
     setLoading(true);
     try {
-      const supabase = SupaBaseClientFunction();
       const userEmail = user?.email?.trim().toLowerCase() ?? '';
 
-      // When signed in as a School user (or any non-SuperAdmin member), query ONLY their own school row
       if (isLockedToOwnSchool) {
-        let matched: SchoolRecord | null = null;
+        let matched: (SchoolRecord & { school_base_url?: string | null; slug?: string }) | null =
+          null;
 
         if (profileSchoolId) {
-          const { data } = await supabase
-            .from('OurSchools')
-            .select('*')
-            .eq('school_id', profileSchoolId)
-            .maybeSingle();
-          matched = (data as SchoolRecord | null) ?? null;
+          const singleRes = await fetchTursoSchoolById(profileSchoolId);
+          if (singleRes.data) matched = toSchoolRecord(singleRes.data);
         }
 
-        if (!matched && userId) {
-          const { data } = await supabase
-            .from('OurSchools')
-            .select('*')
-            .eq('user_uuid', userId)
-            .maybeSingle();
-          matched = (data as SchoolRecord | null) ?? null;
-        }
-
-        if (!matched && userEmail) {
-          const { data } = await supabase
-            .from('OurSchools')
-            .select('*')
-            .eq('schoole_gmail', userEmail)
-            .maybeSingle();
-          matched = (data as SchoolRecord | null) ?? null;
+        if (!matched) {
+          const listRes = await fetchTursoSchools();
+          const list = (listRes.data ?? []).map(toSchoolRecord);
+          matched =
+            list.find((s) => profileSchoolId && s.school_id === profileSchoolId) ??
+            list.find((s) => userId && s.user_uuid === userId) ??
+            list.find((s) => userEmail && s.schoole_gmail?.toLowerCase() === userEmail) ??
+            list[0] ??
+            null;
         }
 
         setAllSchools(matched ? [matched] : []);
@@ -97,13 +126,9 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      // SuperAdmin (or unauthenticated sandbox preview) can inspect across all schools
-      const { data: schoolsData } = await supabase
-        .from('OurSchools')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      const schoolsList = (schoolsData as SchoolRecord[]) || [];
+      // SuperAdmin or sandbox preview
+      const listRes = await fetchTursoSchools();
+      const schoolsList = (listRes.data ?? []).map(toSchoolRecord);
       setAllSchools(schoolsList);
 
       let storedId: string | null = null;
@@ -117,9 +142,7 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
         schoolsList.find((s) => storedId && s.school_id === storedId) ??
         schoolsList.find((s) => profileSchoolId && s.school_id === profileSchoolId) ??
         schoolsList.find((s) => userId && s.user_uuid === userId) ??
-        schoolsList.find(
-          (s) => s.schoole_gmail && s.schoole_gmail.trim().toLowerCase() === userEmail
-        ) ??
+        schoolsList.find((s) => userEmail && s.schoole_gmail?.toLowerCase() === userEmail) ??
         schoolsList.find((s) => s.is_approved) ??
         schoolsList[0] ??
         null;
@@ -134,52 +157,6 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void loadSchool();
   }, [loadSchool]);
-
-  useRealtimeTables(
-    'school-context-realtime',
-    [
-      {
-        table: 'OurSchools',
-        filter:
-          isLockedToOwnSchool && (school?.school_id || profileSchoolId)
-            ? `school_id=eq.${school?.school_id || profileSchoolId}`
-            : undefined,
-        onChange: (payload) => {
-          const updated = payload.new as Partial<SchoolRecord> | null | undefined;
-          const deleted = payload.old as Partial<SchoolRecord> | null | undefined;
-
-          if (!isLockedToOwnSchool) {
-            setAllSchools((prev) =>
-              applyRealtimeChange(prev, payload, 'school_id', {
-                sort: (a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')),
-              })
-            );
-          }
-
-          if (payload.eventType === 'UPDATE' && updated?.school_id) {
-            setSchool((prev) =>
-              prev && prev.school_id === updated.school_id ? { ...prev, ...updated } : prev
-            );
-            if (isLockedToOwnSchool) {
-              setAllSchools((prev) =>
-                prev.map((item) =>
-                  item.school_id === updated.school_id ? { ...item, ...updated } : item
-                )
-              );
-            }
-          } else if (payload.eventType === 'DELETE' && deleted?.school_id) {
-            setSchool((prev) => (prev && prev.school_id === deleted.school_id ? null : prev));
-            if (isLockedToOwnSchool) {
-              setAllSchools((prev) => prev.filter((item) => item.school_id !== deleted.school_id));
-            }
-          } else if (payload.eventType === 'INSERT' && updated?.school_id && !isLockedToOwnSchool) {
-            setSchool((prev) => prev ?? (updated as SchoolRecord));
-          }
-        },
-      },
-    ],
-    { enabled: !authLoading, onResync: () => void loadSchool() }
-  );
 
   const selectSchoolById = useCallback(
     (schoolId: string) => {

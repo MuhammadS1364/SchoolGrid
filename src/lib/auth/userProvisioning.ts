@@ -5,14 +5,24 @@ import SupaBaseClientFunction, {
 } from '../SupaBaseClient/SupaBaseClientFunction';
 import { ROLES } from './roleResolver';
 
-export type ProvisionableRole = 'SuperAdmin' | 'School' | 'Teacher' | 'Student';
+export type ProvisionableRole =
+  | 'SuperAdmin'
+  | 'School'
+  | 'Wing'
+  | 'Teacher'
+  | 'Student'
+  | 'OutReach';
 
 export const PROVISIONABLE_ROLES: ProvisionableRole[] = [
   'SuperAdmin',
   'School',
+  'Wing',
   'Teacher',
   'Student',
+  'OutReach',
 ];
+
+export const DEFAULT_WING_LOGO_URL = '/assets/aistudio/WingDefaultLogo_285906df.png';
 
 export interface ProvisionUserInput {
   email: string;
@@ -35,10 +45,12 @@ export function normalizeProvisionableRole(raw: string): ProvisionableRole {
   const cleaned = raw.trim().toLowerCase().replace(/[\s_-]+/g, '');
   if (cleaned === 'superadmin' || cleaned === 'superadmi') return 'SuperAdmin';
   if (cleaned === 'school' || cleaned === 'schooladmin') return 'School';
+  if (cleaned === 'wing' || cleaned === 'wingmanager') return 'Wing';
+  if (cleaned === 'outreach' || cleaned === 'outreachofficer') return 'OutReach';
   if (cleaned === 'teacher') return 'Teacher';
   if (cleaned === 'student') return 'Student';
   throw new Error(
-    `Invalid role "${raw}". Expected one of: SuperAdmin, School, Teacher, Student.`
+    `Invalid role "${raw}". Expected one of: SuperAdmin, School, Wing, Teacher, Student, OutReach.`
   );
 }
 
@@ -130,13 +142,14 @@ export async function provisionSupabaseAccountAndProfile(
     };
   }
 
-  // 1. Try server-side admin provisioning endpoint first (preserves current admin session)
+  // 1. Try server-side Turso + Supabase Auth admin provisioning endpoint first (preserves current admin session)
+  let accessToken: string | undefined;
   try {
     const supabase = SupaBaseClientFunction();
     const { data: sessionData } = await supabase.auth.getSession();
-    const accessToken = sessionData.session?.access_token;
+    accessToken = sessionData.session?.access_token;
 
-    const response = await fetch('/api/supabase/provision-user', {
+    const response = await fetch('/api/turso/provision-user', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -176,26 +189,25 @@ export async function provisionSupabaseAccountAndProfile(
       const errJson = (await response.json().catch(() => null)) as {
         error?: { code?: string; message?: string };
       } | null;
-      // Fall through to client signup only if backend admin key isn't configured
       if (errJson?.error?.code && errJson.error.code !== 'SUPABASE_ADMIN_UNCONFIGURED') {
         throw new Error(errJson.error.message || 'User provisioning rejected by server.');
       }
     }
   } catch (err) {
     if (err instanceof Error && !err.message.includes('Failed to fetch')) {
-      // Re-throw explicit validation/permission errors from backend
       if (
         err.message.includes('already') ||
         err.message.includes('Permission') ||
-        err.message.includes('Invalid')
+        err.message.includes('Invalid') ||
+        err.message.includes('Cannot provision')
       ) {
         throw err;
       }
     }
   }
 
-  // 2. Fallback: isolated ephemeral Supabase client (persistSession: false)
-  // Creates the auth.users row without overwriting the logged-in SuperAdmin/School Admin session!
+  // 2. Fallback when SUPABASE_SERVICE_ROLE_KEY is absent: create user in Supabase Auth via isolated ephemeral client
+  //    (never overwrites the current SuperAdmin/School session), then save user_uuid + role into Turso `school_user_info`!
   const metaEnv = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
   const supabaseUrl = metaEnv.VITE_SUPABASE_URL ?? '';
   const supabaseAnonKey = metaEnv.VITE_SUPABASE_ANON_KEY ?? '';
@@ -233,51 +245,37 @@ export async function provisionSupabaseAccountAndProfile(
     );
   }
 
-  // Insert into public.school_user_info linking user_uuid -> auth.users.id
-  const hashedPassword = await hashPasswordClientSide(password);
-  const activeClient = SupaBaseClientFunction();
+  // Persist user_uuid -> Turso `school_user_info` via backend endpoint
   let profileUuid: string | null = null;
+  const tursoRes = await fetch('/api/turso/provision-user', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    },
+    body: JSON.stringify({
+      email,
+      password,
+      full_name: fullName,
+      user_role: role,
+      school_id: rawInput.schoolId ?? null,
+      existing_user_uuid: newUserId,
+    }),
+  });
 
-  const { data: infoData, error: infoErr } = await activeClient
-    .from('school_user_info')
-    .insert([
-      {
-        user_uuid: newUserId,
-        full_name: fullName,
-        user_password: hashedPassword,
-        user_role: role,
-        is_active: true,
-      },
-    ])
-    .select();
-
-  if (!infoErr && infoData?.[0]) {
-    profileUuid = (infoData[0] as { profile_uuid?: string }).profile_uuid ?? null;
-  } else if (infoErr) {
-    // Also attempt legacy school_user_profile if school_user_info hasn't been created yet
-    const msg = String(infoErr.message || '').toLowerCase();
-    if (msg.includes('could not find') || msg.includes('does not exist')) {
-      const { data: legacyData } = await activeClient
-        .from('school_user_profile')
-        .insert([
-          {
-            user_uuid: newUserId,
-            full_name: fullName,
-            school_id: rawInput.schoolId ?? null,
-            user_role: role,
-            is_active: true,
-          },
-        ])
-        .select();
-      profileUuid = (legacyData?.[0] as { profile_uuid?: string } | undefined)?.profile_uuid ?? null;
-    } else {
-      throw new Error(
-        formatSupabaseError(
-          infoErr,
-          'Auth user created, but saving school_user_info failed. Check your RLS INSERT policy on school_user_info.'
-        )
-      );
-    }
+  if (tursoRes.ok) {
+    const json = (await tursoRes.json().catch(() => null)) as {
+      data?: { profile_uuid?: string | null };
+    } | null;
+    profileUuid = json?.data?.profile_uuid ?? null;
+  } else {
+    const errJson = (await tursoRes.json().catch(() => null)) as {
+      error?: { message?: string };
+    } | null;
+    throw new Error(
+      errJson?.error?.message ||
+        'Auth user was created in Supabase, but saving to Turso school_user_info failed.'
+    );
   }
 
   return {
@@ -307,6 +305,7 @@ export function buildSchoolAndInfoPayloads(input: {
   school_type?: string | null;
   is_approved?: boolean;
   logo_url?: string | null;
+  school_base_url?: string | null;
   // SchoolInfo fields
   total_class?: number;
   primery_class_fee?: number;
@@ -330,6 +329,14 @@ export function buildSchoolAndInfoPayloads(input: {
     throw new Error('School email (schoole_gmail) is required.');
   }
 
+  const rawSlug = (input.school_base_url || input.school_title)
+    .trim()
+    .replace(/^https?:\/\/[^/]+/i, '')
+    .replace(/^\/+/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
   const ourSchoolsRow = {
     school_title: input.school_title.trim(),
     school_manager: input.school_manager?.trim() || null,
@@ -343,6 +350,7 @@ export function buildSchoolAndInfoPayloads(input: {
     school_type: input.school_type?.trim() || 'Senior Secondary',
     is_approved: input.is_approved ?? false,
     logo_url: input.logo_url?.trim() || null,
+    school_base_url: rawSlug || null,
   };
 
   const buildSchoolInfoRow = (schoolId: string) => ({
@@ -453,6 +461,50 @@ export function buildStudentInsertPayload(input: {
     StnDistrict: input.StnDistrict?.trim() || '',
     Stn_Class: input.Stn_Class?.trim() || null,
     Stn_Dob: input.Stn_Dob?.trim() || null,
+  };
+}
+
+export function buildWingInsertPayload(input: {
+  wing_code: string;
+  wing_title: string;
+  wing_email: string;
+  wing_school_id: string;
+  wing_user_id: string;
+  wing_manager?: string | null;
+  wing_convener?: string | null;
+  wing_assistant?: string | null;
+  description?: string | null;
+  wing_logo?: string | null;
+  isactive?: boolean;
+}) {
+  if (!input.wing_code?.trim()) {
+    throw new Error('Wing code is required for SchoolWings.');
+  }
+  if (!input.wing_school_id?.trim()) {
+    throw new Error('wing_school_id is required to create a wing in SchoolWings.');
+  }
+  if (!input.wing_user_id?.trim()) {
+    throw new Error('wing_user_id (auth.users.id) is required to create a wing in SchoolWings.');
+  }
+  if (!input.wing_title?.trim()) {
+    throw new Error('Wing title is required.');
+  }
+  if (!input.wing_email?.trim()) {
+    throw new Error('Wing email is required.');
+  }
+
+  return {
+    wing_code: input.wing_code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '-'),
+    wing_title: input.wing_title.trim(),
+    wing_email: input.wing_email.trim().toLowerCase(),
+    wing_school_id: input.wing_school_id.trim(),
+    wing_user_id: input.wing_user_id.trim(),
+    wing_manager: input.wing_manager?.trim() || null,
+    wing_convener: input.wing_convener?.trim() || null,
+    wing_assistant: input.wing_assistant?.trim() || null,
+    description: input.description?.trim() || null,
+    wing_logo: input.wing_logo?.trim() || DEFAULT_WING_LOGO_URL,
+    isactive: input.isactive ?? true,
   };
 }
 

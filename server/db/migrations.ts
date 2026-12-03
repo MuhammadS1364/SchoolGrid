@@ -607,6 +607,435 @@ export const MIGRATIONS: MigrationSpec[] = [
       `CREATE INDEX IF NOT EXISTS idx_turso_schoolclasses_teacher_id ON \`SchoolClasses\`(\`class_teacher_id\`)`,
     ],
   },
+  {
+    version: '007',
+    name: 'full_turso_schoolgrid_tables',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS \`school_user_info\` (
+        \`profile_uuid\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`user_uuid\` text NULL UNIQUE,
+        \`full_name\` text NULL,
+        \`user_password\` text NULL,
+        \`user_role\` text NULL,
+        \`is_active\` integer NULL DEFAULT 1 CHECK (\`is_active\` IN (0, 1))
+      )`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS \`idx_school_user_info_user_uuid\` ON \`school_user_info\` (\`user_uuid\`)`,
+      `CREATE TABLE IF NOT EXISTS \`OurSchools\` (
+        \`school_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`school_title\` text NULL DEFAULT '',
+        \`school_manager\` text NULL,
+        \`is_private\` integer NULL DEFAULT 1 CHECK (\`is_private\` IN (0, 1)),
+        \`loc_state\` text NULL,
+        \`loc_district\` text NULL,
+        \`loc_city_village\` text NULL,
+        \`local_address\` text NULL,
+        \`user_uuid\` text NULL UNIQUE,
+        \`schoole_gmail\` text NULL,
+        \`school_type\` text NULL,
+        \`is_approved\` integer NULL DEFAULT 0 CHECK (\`is_approved\` IN (0, 1)),
+        \`logo_url\` text NULL,
+        \`school_base_url\` text NULL,
+        CONSTRAINT \`OurSchools_user_uuid_fkey\` FOREIGN KEY (\`user_uuid\`) REFERENCES \`school_user_info\`(\`user_uuid\`) ON UPDATE CASCADE ON DELETE RESTRICT
+      )`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS \`idx_OurSchools_base_url\` ON \`OurSchools\` (\`school_base_url\`)`,
+      `CREATE INDEX IF NOT EXISTS \`idx_OurSchools_gmail\` ON \`OurSchools\` (\`schoole_gmail\`)`,
+      `CREATE TABLE IF NOT EXISTS \`SchoolTeachers\` (
+        \`teacher_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`teacher_full_name\` text NULL,
+        \`teacher_contact\` text NULL,
+        \`teacher_email\` text NULL,
+        \`school_id\` text NULL,
+        \`user_id\` text NULL,
+        \`class_id\` text NULL,
+        \`is_active\` integer NULL DEFAULT 1 CHECK (\`is_active\` IN (0, 1)),
+        \`monthly_wage\` integer NULL DEFAULT 5500,
+        \`joined_at\` text NULL DEFAULT (strftime('%d %m %Y', 'now', '+5 hours', '+30 minutes')),
+        \`left_at\` text NULL,
+        \`teacher_img\` text NULL,
+        CONSTRAINT \`SchoolTeachers_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE RESTRICT,
+        CONSTRAINT \`SchoolTeachers_user_id_fkey\` FOREIGN KEY (\`user_id\`) REFERENCES \`school_user_info\`(\`user_uuid\`) ON UPDATE CASCADE ON DELETE RESTRICT
+      )`,
+      `CREATE INDEX IF NOT EXISTS \`idx_SchoolTeachers_school\` ON \`SchoolTeachers\` (\`school_id\`)`,
+      `CREATE INDEX IF NOT EXISTS \`idx_SchoolTeachers_user\` ON \`SchoolTeachers\` (\`user_id\`)`,
+      `CREATE TABLE IF NOT EXISTS \`StudentsBox\` (
+        \`AddNo\` text PRIMARY KEY NOT NULL,
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`StudentName\` text NULL,
+        \`StudentEmail\` text NULL,
+        \`FatherName\` text NULL,
+        \`school_id\` text NULL,
+        \`stn_user_id\` text NULL,
+        \`Registration_Count\` integer NULL DEFAULT 0,
+        \`Resluted_Count\` integer NULL DEFAULT 0,
+        \`Total_Point\` integer NULL DEFAULT 0,
+        \`OutReach_Count\` integer NULL DEFAULT 0,
+        \`OutReach_Points\` integer NULL DEFAULT 0,
+        \`Achievements_Counts\` integer NULL DEFAULT 0,
+        \`Achievements_Points\` integer NULL DEFAULT 0,
+        \`Grand_Total_Points\` integer NULL DEFAULT 0,
+        \`IsActive\` integer NULL DEFAULT 1 CHECK (\`IsActive\` IN (0, 1)),
+        \`Student_Photo_Urls\` text NULL,
+        \`StnState\` text NULL DEFAULT '',
+        \`StnDistrict\` text NULL DEFAULT '',
+        \`Stn_Class\` text NULL,
+        \`Stn_Dob\` text NULL,
+        CONSTRAINT \`StudentsBox_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE RESTRICT,
+        CONSTRAINT \`StudentsBox_stn_user_id_fkey\` FOREIGN KEY (\`stn_user_id\`) REFERENCES \`school_user_info\`(\`user_uuid\`) ON UPDATE CASCADE ON DELETE RESTRICT
+      )`,
+      `CREATE INDEX IF NOT EXISTS \`idx_StudentsBox_school\` ON \`StudentsBox\` (\`school_id\`)`,
+      `CREATE INDEX IF NOT EXISTS \`idx_StudentsBox_user\` ON \`StudentsBox\` (\`stn_user_id\`)`,
+      `CREATE INDEX IF NOT EXISTS \`idx_StudentsBox_class\` ON \`StudentsBox\` (\`Stn_Class\`)`,
+      `CREATE TABLE IF NOT EXISTS \`SchoolWings\` (
+        \`wing_code\` text PRIMARY KEY NOT NULL,
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`wing_title\` text NULL,
+        \`wing_email\` text NULL,
+        \`wing_manager\` text NULL,
+        \`wing_convener\` text NULL,
+        \`wing_assistant\` text NULL,
+        \`total_registrations\` integer NULL DEFAULT 0,
+        \`total_resulted\` integer NULL DEFAULT 0,
+        \`total_points\` integer NULL DEFAULT 0,
+        \`bonus_points\` integer NULL DEFAULT 0,
+        \`description\` text NULL,
+        \`wing_user_id\` text NULL,
+        \`wing_school_id\` text NULL,
+        \`isactive\` integer NULL DEFAULT 1 CHECK (\`isactive\` IN (0, 1)),
+        \`wing_logo\` text NULL DEFAULT '',
+        CONSTRAINT \`SchoolWings_wing_user_id_fkey\` FOREIGN KEY (\`wing_user_id\`) REFERENCES \`school_user_info\`(\`user_uuid\`) ON UPDATE CASCADE ON DELETE RESTRICT,
+        CONSTRAINT \`SchoolWings_wing_school_id_fkey\` FOREIGN KEY (\`wing_school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `CREATE INDEX IF NOT EXISTS \`idx_SchoolWings_school\` ON \`SchoolWings\` (\`wing_school_id\`)`,
+      `CREATE INDEX IF NOT EXISTS \`idx_SchoolWings_user\` ON \`SchoolWings\` (\`wing_user_id\`)`,
+      `CREATE TABLE IF NOT EXISTS \`AuditLogs\` (
+        \`log_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`school_id\` text NULL,
+        \`wing_id\` text NULL,
+        \`teacher_id\` text NULL,
+        \`user_id\` text NULL,
+        \`action\` text NOT NULL,
+        \`entity_type\` text NULL,
+        \`entity_id\` text NULL,
+        \`details\` text NULL,
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        CONSTRAINT \`AuditLogs_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE SET NULL,
+        CONSTRAINT \`AuditLogs_wing_id_fkey\` FOREIGN KEY (\`wing_id\`) REFERENCES \`SchoolWings\`(\`wing_code\`) ON UPDATE CASCADE ON DELETE SET NULL,
+        CONSTRAINT \`AuditLogs_teacher_id_fkey\` FOREIGN KEY (\`teacher_id\`) REFERENCES \`SchoolTeachers\`(\`teacher_id\`) ON UPDATE CASCADE ON DELETE SET NULL,
+        CONSTRAINT \`AuditLogs_user_id_fkey\` FOREIGN KEY (\`user_id\`) REFERENCES \`school_user_info\`(\`user_uuid\`) ON UPDATE CASCADE ON DELETE SET NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS \`idx_AuditLogs_school_created\` ON \`AuditLogs\` (\`school_id\`, \`created_at\`)`,
+      `CREATE TABLE IF NOT EXISTS \`Accademic_Info\` (
+        \`accademic_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`school_id\` text NULL,
+        \`accademic_president\` text NULL DEFAULT 'accademic_president',
+        \`accademic_secratery\` text NULL DEFAULT 'accademic_secratery',
+        \`accademic_treasurer\` text NULL DEFAULT 'accademic_treasurer',
+        \`accademic_pro\` text NULL DEFAULT 'accademic_pro',
+        \`accademic_voice_president\` text NULL DEFAULT 'accademic_voice_president',
+        \`accademic_joint_secratery\` text NULL DEFAULT 'accademic_joint_secratery',
+        \`accademic_year\` text NULL DEFAULT '2026-27',
+        \`is_active\` integer NULL DEFAULT 1 CHECK (\`is_active\` IN (0, 1)),
+        \`accademic_title\` text NULL DEFAULT 'accademic_title',
+        \`total_count_program\` integer NULL DEFAULT 0,
+        \`total_resulted\` integer NULL DEFAULT 0,
+        \`total_prize_distributed\` integer NULL DEFAULT 0,
+        CONSTRAINT \`fk_Accademic_Info_school_id_OurSchools_school_id_fk\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`SchoolCategory\` (
+        \`category_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`category_title\` text NOT NULL UNIQUE DEFAULT 'category_title',
+        \`school_id\` text NULL,
+        \`class_id\` text NULL,
+        \`class_1\` text NULL,
+        \`class_2\` text NULL,
+        \`class_3\` text NULL,
+        \`class_4\` text NULL,
+        \`class_5\` text NULL,
+        \`is_active\` integer NULL DEFAULT 1 CHECK (\`is_active\` IN (0, 1)),
+        CONSTRAINT \`SchoolCategory_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE,
+        CONSTRAINT \`SchoolCategory_class_id_fkey\` FOREIGN KEY (\`class_id\`) REFERENCES \`SchoolClasses\`(\`class_id\`) ON UPDATE CASCADE ON DELETE RESTRICT,
+        CONSTRAINT \`SchoolCategory_class_1_fkey\` FOREIGN KEY (\`class_1\`) REFERENCES \`SchoolClasses\`(\`class_id\`) ON UPDATE CASCADE ON DELETE RESTRICT,
+        CONSTRAINT \`SchoolCategory_class_2_fkey\` FOREIGN KEY (\`class_2\`) REFERENCES \`SchoolClasses\`(\`class_id\`) ON UPDATE CASCADE ON DELETE RESTRICT,
+        CONSTRAINT \`SchoolCategory_class_3_fkey\` FOREIGN KEY (\`class_3\`) REFERENCES \`SchoolClasses\`(\`class_id\`) ON UPDATE CASCADE ON DELETE RESTRICT,
+        CONSTRAINT \`SchoolCategory_class_4_fkey\` FOREIGN KEY (\`class_4\`) REFERENCES \`SchoolClasses\`(\`class_id\`) ON UPDATE CASCADE ON DELETE RESTRICT,
+        CONSTRAINT \`SchoolCategory_class_5_fkey\` FOREIGN KEY (\`class_5\`) REFERENCES \`SchoolClasses\`(\`class_id\`) ON UPDATE CASCADE ON DELETE RESTRICT
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`School_Venues\` (
+        \`venue_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`school_id\` text NULL,
+        \`venue_title\` text NOT NULL UNIQUE DEFAULT 'Venue Title',
+        \`venue_capacity\` integer NULL DEFAULT 27,
+        \`is_active\` integer NULL DEFAULT 1 CHECK (\`is_active\` IN (0, 1)),
+        CONSTRAINT \`School_Venues_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`Expected_Times\` (
+        \`excution_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`school_id\` text NULL,
+        \`excution_title\` text NULL DEFAULT 'excution_title',
+        \`is_active\` integer NULL DEFAULT 1 CHECK (\`is_active\` IN (0, 1)),
+        CONSTRAINT \`Expected_Times_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`Group_Candidate\` (
+        \`group_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`school_id\` text NULL,
+        \`group_title\` text NOT NULL UNIQUE DEFAULT 'Group Unique Name',
+        \`member1_uuid\` text NULL,
+        \`member2_uuid\` text NULL,
+        \`member3_uuid\` text NULL,
+        \`member4_uuid\` text NULL,
+        \`member5_uuid\` text NULL,
+        \`member6_uuid\` text NULL,
+        \`member7_uuid\` text NULL,
+        \`is_active\` integer NULL DEFAULT 1 CHECK (\`is_active\` IN (0, 1)),
+        \`total_particiations\` integer NULL DEFAULT 0,
+        \`is_suspented\` integer NULL DEFAULT 0 CHECK (\`is_suspented\` IN (0, 1)),
+        \`total_points\` integer NULL DEFAULT 0,
+        \`winning_rate\` real NULL DEFAULT 0,
+        CONSTRAINT \`Group_Candidate_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE,
+        CONSTRAINT \`Group_Candidate_member1_fkey\` FOREIGN KEY (\`member1_uuid\`) REFERENCES \`StudentsBox\`(\`AddNo\`) ON UPDATE CASCADE ON DELETE RESTRICT,
+        CONSTRAINT \`Group_Candidate_member2_fkey\` FOREIGN KEY (\`member2_uuid\`) REFERENCES \`StudentsBox\`(\`AddNo\`) ON UPDATE CASCADE ON DELETE CASCADE,
+        CONSTRAINT \`Group_Candidate_member3_fkey\` FOREIGN KEY (\`member3_uuid\`) REFERENCES \`StudentsBox\`(\`AddNo\`) ON UPDATE CASCADE ON DELETE CASCADE,
+        CONSTRAINT \`Group_Candidate_member4_fkey\` FOREIGN KEY (\`member4_uuid\`) REFERENCES \`StudentsBox\`(\`AddNo\`) ON UPDATE CASCADE ON DELETE CASCADE,
+        CONSTRAINT \`Group_Candidate_member5_fkey\` FOREIGN KEY (\`member5_uuid\`) REFERENCES \`StudentsBox\`(\`AddNo\`) ON UPDATE CASCADE ON DELETE CASCADE,
+        CONSTRAINT \`Group_Candidate_member6_fkey\` FOREIGN KEY (\`member6_uuid\`) REFERENCES \`StudentsBox\`(\`AddNo\`) ON UPDATE CASCADE ON DELETE CASCADE,
+        CONSTRAINT \`Group_Candidate_member7_fkey\` FOREIGN KEY (\`member7_uuid\`) REFERENCES \`StudentsBox\`(\`AddNo\`) ON UPDATE CASCADE ON DELETE RESTRICT
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`ProgrammesBox\` (
+        \`program_title\` text NULL,
+        \`program_code\` text PRIMARY KEY NOT NULL,
+        \`school_id\` text NULL,
+        \`wing_id\` text NULL,
+        \`wing_code\` text NULL,
+        \`description\` text NULL,
+        \`out_comes\` text NULL,
+        \`date\` text NULL,
+        \`is_approved\` integer NULL DEFAULT 0 CHECK (\`is_approved\` IN (0, 1)),
+        \`is_resulted\` integer NULL DEFAULT 0 CHECK (\`is_resulted\` IN (0, 1)),
+        \`is_result_published\` integer NULL DEFAULT 0 CHECK (\`is_result_published\` IN (0, 1)),
+        \`total_registration\` integer NULL DEFAULT 0,
+        \`is_open_registration\` integer NULL DEFAULT 1 CHECK (\`is_open_registration\` IN (0, 1)),
+        \`program_poster\` text NULL,
+        \`is_conducted\` integer NULL DEFAULT 0 CHECK (\`is_conducted\` IN (0, 1)),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`collaborator\` text NULL DEFAULT 'No Collaboration',
+        \`is_group_program\` integer NULL DEFAULT 0 CHECK (\`is_group_program\` IN (0, 1)),
+        \`venue\` text NULL,
+        \`category\` text NULL,
+        \`accademic_year\` text NULL,
+        \`is_content_required\` integer NULL DEFAULT 0 CHECK (\`is_content_required\` IN (0, 1)),
+        \`content_submition_deadLine\` text NULL,
+        \`group\` text NULL,
+        \`is_topic_required\` integer NULL DEFAULT 0 CHECK (\`is_topic_required\` IN (0, 1)),
+        \`is_result_required\` integer NULL DEFAULT 1 CHECK (\`is_result_required\` IN (0, 1)),
+        \`topic_title\` text NULL DEFAULT '',
+        \`is_topic\` integer NULL DEFAULT 0 CHECK (\`is_topic\` IN (0, 1)),
+        \`drive_link\` text NULL DEFAULT 'https://drive.google.com/drive/folders/1dXyDEtBW-0gcf1Q12JzFCS8V7L9bXIw4?usp=sharing',
+        \`is_limitation\` integer NULL DEFAULT 0 CHECK (\`is_limitation\` IN (0, 1)),
+        \`individual_limit_count\` integer NULL DEFAULT 15,
+        \`group_limit_count\` integer NULL DEFAULT 7,
+        \`expected_time\` text NULL,
+        \`is_freezed\` integer NULL DEFAULT 0 CHECK (\`is_freezed\` IN (0, 1)),
+        \`max_count_cadidate_group\` integer NULL DEFAULT 2,
+        CONSTRAINT \`ProgrammesBox_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE,
+        CONSTRAINT \`ProgrammesBox_wing_id_fkey\` FOREIGN KEY (\`wing_id\`) REFERENCES \`SchoolWings\`(\`wing_code\`) ON UPDATE CASCADE ON DELETE RESTRICT
+      )`,
+      `CREATE INDEX IF NOT EXISTS \`idx_ProgrammesBox_school\` ON \`ProgrammesBox\` (\`school_id\`)`,
+      `CREATE INDEX IF NOT EXISTS \`idx_ProgrammesBox_wing\` ON \`ProgrammesBox\` (\`wing_id\`)`,
+      `CREATE TABLE IF NOT EXISTS \`CandidateRegistrationTable\` (
+        \`CandidateUUiD\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`Program_Code\` text NULL,
+        \`school_id\` text NULL,
+        \`is_group\` integer NULL DEFAULT 0 CHECK (\`is_group\` IN (0, 1)),
+        \`student_id\` text NULL,
+        \`group_id\` text NULL,
+        CONSTRAINT \`CandidateRegistrationTable_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE,
+        CONSTRAINT \`CandidateRegistrationTable_student_id_fkey\` FOREIGN KEY (\`student_id\`) REFERENCES \`StudentsBox\`(\`AddNo\`) ON UPDATE CASCADE ON DELETE RESTRICT,
+        CONSTRAINT \`CandidateRegistrationTable_group_id_fkey\` FOREIGN KEY (\`group_id\`) REFERENCES \`Group_Candidate\`(\`group_id\`) ON UPDATE CASCADE ON DELETE RESTRICT
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`Program_FeedBack\` (
+        \`feedback_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`student_uuid\` text NULL,
+        \`program_uuid\` text NULL,
+        \`school_id\` text NULL,
+        \`feed_text\` text NULL DEFAULT 'feedback > 20-30 words',
+        \`rating_stars\` integer NULL DEFAULT 5,
+        \`is_public_feedback\` integer NULL DEFAULT 0 CHECK (\`is_public_feedback\` IN (0, 1)),
+        \`public_feeder_name\` text NULL DEFAULT 'public_feeder_name',
+        CONSTRAINT \`FeedBack_program_uuid_fkey\` FOREIGN KEY (\`program_uuid\`) REFERENCES \`ProgrammesBox\`(\`program_code\`) ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`school_collaborators\` (
+        \`uuid\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`school_id\` text NULL,
+        \`collaboration_title\` text NOT NULL DEFAULT 'collaboration_title',
+        \`schools_id\` text NULL,
+        \`is_active\` integer NULL DEFAULT 1 CHECK (\`is_active\` IN (0, 1)),
+        \`total_programe\` integer NULL DEFAULT 0,
+        CONSTRAINT \`school_collaborators_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`Program_Types\` (
+        \`id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`school_id\` text NULL,
+        \`title\` text NOT NULL UNIQUE DEFAULT 'Program Title',
+        \`description\` text NULL DEFAULT 'description > 20 words',
+        \`is_active\` integer NULL DEFAULT 1 CHECK (\`is_active\` IN (0, 1)),
+        CONSTRAINT \`Program_Types_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`School_Event_Box\` (
+        \`id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`title\` text NOT NULL DEFAULT 'Event Title',
+        \`description\` text NULL,
+        \`started_at\` text NULL,
+        \`end_at\` text NULL,
+        \`school_id\` text NULL,
+        \`is_active\` integer NULL DEFAULT 1 CHECK (\`is_active\` IN (0, 1)),
+        CONSTRAINT \`School_Event_Box_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`school_local_db\` (
+        \`id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`base_folder_name\` text NULL,
+        \`drive_publiced_url\` text NULL,
+        \`is_active\` integer NULL DEFAULT 1 CHECK (\`is_active\` IN (0, 1)),
+        \`school_id\` text NULL,
+        CONSTRAINT \`school_local_db_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`ResultBox\` (
+        \`result_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`creaded_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`program_id\` text NULL,
+        \`wing_id\` text NULL,
+        \`school_id\` text NULL,
+        \`is_published\` integer NULL DEFAULT 0 CHECK (\`is_published\` IN (0, 1)),
+        \`is_group\` integer NULL DEFAULT 0 CHECK (\`is_group\` IN (0, 1)),
+        \`1st_holder_group\` text NULL,
+        \`1st_group_marks\` real NULL DEFAULT 0,
+        \`2nd_holder_group\` text NULL,
+        \`2nd_group_marks\` real NULL DEFAULT 0,
+        \`3rd_holder_group\` text NULL,
+        \`3rd_group_marks\` real NULL DEFAULT 0,
+        \`grade_holder_group1\` text NULL,
+        \`grade_group1_marks\` real NULL DEFAULT 0,
+        \`grade_holder_group2\` text NULL,
+        \`grade_group2_marks\` real NULL DEFAULT 0,
+        \`First_Holder_uuid\` text NULL,
+        \`First_Holder_marks\` real NULL DEFAULT 0,
+        \`Second_Holder_uuid\` text NULL,
+        \`Second_Holder_marks\` real NULL DEFAULT 0,
+        \`Third_Holder_uuid\` text NULL,
+        \`Third_Holder_marks\` real NULL DEFAULT 0,
+        \`Grade1_uuid\` text NULL,
+        \`Grade1_marks\` real NULL DEFAULT 0,
+        \`Grade2_uuid\` text NULL,
+        \`Grade2_marks\` real NULL DEFAULT 0,
+        CONSTRAINT \`ResultBox_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE,
+        CONSTRAINT \`ResultBox_wing_id_fkey\` FOREIGN KEY (\`wing_id\`) REFERENCES \`SchoolWings\`(\`wing_code\`) ON UPDATE CASCADE ON DELETE RESTRICT,
+        CONSTRAINT \`ResultBox_program_id_fkey\` FOREIGN KEY (\`program_id\`) REFERENCES \`ProgrammesBox\`(\`program_code\`) ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`Topics_Box\` (
+        \`topic_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`school_id\` text NULL,
+        \`topic_title\` text NULL UNIQUE DEFAULT 'topic_title',
+        \`program_code\` text NULL,
+        \`student_addNo\` text NULL,
+        \`team_uuid\` text NULL,
+        \`topic_content\` text NULL DEFAULT 'topic_content for i.e : naat lyrics etc',
+        \`is_approved\` integer NULL DEFAULT 0 CHECK (\`is_approved\` IN (0, 1)),
+        CONSTRAINT \`Topics_Box_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE,
+        CONSTRAINT \`Topics_Box_program_code_fkey\` FOREIGN KEY (\`program_code\`) REFERENCES \`ProgrammesBox\`(\`program_code\`) ON UPDATE CASCADE ON DELETE RESTRICT,
+        CONSTRAINT \`Topics_Box_student_addNo_fkey\` FOREIGN KEY (\`student_addNo\`) REFERENCES \`StudentsBox\`(\`AddNo\`) ON UPDATE CASCADE ON DELETE CASCADE,
+        CONSTRAINT \`Topics_Box_team_uuid_fkey\` FOREIGN KEY (\`team_uuid\`) REFERENCES \`Group_Candidate\`(\`group_id\`) ON UPDATE CASCADE ON DELETE RESTRICT
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`FeatureBox\` (
+        \`feature_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`feature_title\` text NULL,
+        \`is_active\` integer NULL DEFAULT 1 CHECK (\`is_active\` IN (0, 1))
+      )`,
+    ],
+  },
+  {
+    version: '008',
+    name: 'outreach_and_school_notifications_tables',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS \`OutReach_Officers\` (
+        \`officer_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`school_id\` text NOT NULL,
+        \`user_uuid\` text NOT NULL,
+        \`full_name\` text NOT NULL,
+        \`officer_email\` text NOT NULL,
+        \`is_active\` integer NOT NULL DEFAULT 1 CHECK (\`is_active\` IN (0, 1)),
+        CONSTRAINT \`OutReach_Officers_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE,
+        CONSTRAINT \`OutReach_Officers_user_uuid_fkey\` FOREIGN KEY (\`user_uuid\`) REFERENCES \`school_user_info\`(\`user_uuid\`) ON UPDATE CASCADE ON DELETE RESTRICT
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`OutReach_Announcements\` (
+        \`announcement_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`school_id\` text NOT NULL,
+        \`title\` text NOT NULL,
+        \`organizer\` text NULL DEFAULT 'External Partner',
+        \`description\` text NULL,
+        \`category\` text NULL DEFAULT 'External Programme',
+        \`reward_points\` integer NOT NULL DEFAULT 25,
+        \`deadline_date\` text NULL,
+        \`external_link\` text NULL,
+        \`is_active\` integer NOT NULL DEFAULT 1 CHECK (\`is_active\` IN (0, 1)),
+        \`created_by\` text NULL,
+        CONSTRAINT \`OutReach_Announcements_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`OutReach_Submissions\` (
+        \`submission_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`school_id\` text NOT NULL,
+        \`announcement_id\` text NULL,
+        \`student_add_no\` text NOT NULL,
+        \`student_name\` text NOT NULL,
+        \`class_id\` text NULL,
+        \`title\` text NOT NULL,
+        \`description\` text NULL,
+        \`proof_url\` text NULL,
+        \`status\` text NOT NULL DEFAULT 'pending' CHECK (\`status\` IN ('pending', 'approved', 'rejected')),
+        \`declared_points\` integer NOT NULL DEFAULT 25,
+        \`awarded_points\` integer NOT NULL DEFAULT 0,
+        \`reviewer_notes\` text NULL,
+        \`reviewed_by\` text NULL,
+        \`reviewed_at\` text NULL,
+        CONSTRAINT \`OutReach_Submissions_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE,
+        CONSTRAINT \`OutReach_Submissions_student_fkey\` FOREIGN KEY (\`student_add_no\`) REFERENCES \`StudentsBox\`(\`AddNo\`) ON UPDATE CASCADE ON DELETE CASCADE,
+        CONSTRAINT \`OutReach_Submissions_announcement_fkey\` FOREIGN KEY (\`announcement_id\`) REFERENCES \`OutReach_Announcements\`(\`announcement_id\`) ON UPDATE CASCADE ON DELETE SET NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS \`School_Notifications\` (
+        \`notification_id\` text PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
+        \`created_at\` text NOT NULL DEFAULT (strftime('%d %m %Y %H:%M:%S', 'now', '+5 hours', '+30 minutes')),
+        \`school_id\` text NOT NULL,
+        \`title\` text NOT NULL,
+        \`message\` text NOT NULL,
+        \`audience\` text NOT NULL DEFAULT 'All' CHECK (\`audience\` IN ('All', 'Teachers', 'Students', 'Wings', 'OutReach', 'School')),
+        \`priority\` text NOT NULL DEFAULT 'normal' CHECK (\`priority\` IN ('normal', 'important', 'urgent')),
+        \`sender_role\` text NOT NULL DEFAULT 'School',
+        \`sender_name\` text NULL,
+        \`sender_user_id\` text NULL,
+        \`target_class_id\` text NULL,
+        CONSTRAINT \`School_Notifications_school_id_fkey\` FOREIGN KEY (\`school_id\`) REFERENCES \`OurSchools\`(\`school_id\`) ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `CREATE INDEX IF NOT EXISTS \`idx_OutReach_Submissions_school_status\` ON \`OutReach_Submissions\` (\`school_id\`, \`status\`)`,
+      `CREATE INDEX IF NOT EXISTS \`idx_School_Notifications_school_audience\` ON \`School_Notifications\` (\`school_id\`, \`audience\`)`,
+    ],
+  },
 ];
 
 export const PLATFORM_ROLES = [
@@ -761,6 +1190,18 @@ export async function runMigrations(client: Client, options?: { seedDemoSchool?:
 
   if (options?.seedDemoSchool !== false) {
     await seedInitialDemoDataIfEmpty(client);
+    await seedInitialTursoCoreDataIfEmpty(client);
+    // Align any previously seeded demo OutReach_Submissions to the seeded Secondary First Year class_id
+    await client.execute(
+      `UPDATE \`OutReach_Submissions\`
+       SET \`class_id\` = 'cls_gw_sec1_u1'
+       WHERE \`submission_id\` IN ('out_sub_001', 'out_sub_002') AND \`class_id\` = 'cls_gw_11a'`
+    );
+    await client.execute(
+      `UPDATE \`OutReach_Submissions\`
+       SET \`student_name\` = 'Zoya Khan'
+       WHERE \`submission_id\` = 'out_sub_002' AND \`student_name\` = 'Diya Menon'`
+    );
   }
 }
 
@@ -949,5 +1390,316 @@ async function seedInitialDemoDataIfEmpty(client: Client): Promise<void> {
       schoolId,
       JSON.stringify({ slug: 'greenwood-academy', source: 'initial_bootstrap' }),
     ],
+  });
+}
+
+async function seedInitialTursoCoreDataIfEmpty(client: Client): Promise<void> {
+  const countRes = await client.execute('SELECT COUNT(*) AS cnt FROM `OurSchools`');
+  const count = Number(countRes.rows[0]?.cnt ?? 0);
+  if (count > 0) return;
+
+  const defaultWingLogo = '/assets/aistudio/WingDefaultLogo_285906df.png';
+  const schoolId = 'sch_greenwood_001';
+  const superAdminUid = 'uid_superadmin_001';
+  const schoolUid = 'uid_school_greenwood_001';
+  const wingUid = 'uid_wing_stem_001';
+  const wingCultUid = 'uid_wing_cult_001';
+  const teacher1Uid = 'uid_teacher_ananya_001';
+  const teacher2Uid = 'uid_teacher_rohit_002';
+  const student1Uid = 'uid_student_aarav_001';
+  const student2Uid = 'uid_student_zoya_002';
+
+  const demoUsers = [
+    [superAdminUid, 'SchoolGrid SuperAdmin', 'SuperAdmin'],
+    [schoolUid, 'Dr. Meenakshi Rao', 'School'],
+    [wingUid, 'Prof. Arvind Kulkarni', 'Wing'],
+    [wingCultUid, 'Nandini Iyer', 'Wing'],
+    [teacher1Uid, 'Ananya Sharma', 'Teacher'],
+    [teacher2Uid, 'Rohit Verma', 'Teacher'],
+    [student1Uid, 'Aarav Patel', 'Student'],
+    [student2Uid, 'Zoya Khan', 'Student'],
+  ];
+
+  for (const [uid, fullName, role] of demoUsers) {
+    await client.execute({
+      sql: `INSERT OR IGNORE INTO \`school_user_info\` (\`user_uuid\`, \`full_name\`, \`user_password\`, \`user_role\`, \`is_active\`)
+            VALUES (?, ?, 'scrypt$demo$seeded', ?, 1)`,
+      args: [uid, fullName, role],
+    });
+  }
+
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`OurSchools\` (
+      \`school_id\`, \`school_title\`, \`school_manager\`, \`is_private\`,
+      \`loc_state\`, \`loc_district\`, \`loc_city_village\`, \`local_address\`,
+      \`user_uuid\`, \`schoole_gmail\`, \`school_type\`, \`is_approved\`, \`logo_url\`, \`school_base_url\`
+    ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+    args: [
+      schoolId,
+      'Greenwood International Academy',
+      'Dr. Meenakshi Rao',
+      'Karnataka',
+      'Bengaluru Urban',
+      'Whitefield, Bengaluru',
+      '42 Innovation Campus Road, Whitefield, Bengaluru 560066',
+      schoolUid,
+      'greenwood.academy@gmail.com',
+      'Senior Secondary',
+      '/logo.png',
+      'greenwood-academy',
+    ],
+  });
+
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`SchoolInfo\` (
+      \`school_info_id\`, \`school_id\`, \`total_class\`, \`primery_class_fee\`, \`seconday_class_fee\`,
+      \`insta_id_link\`, \`facebook_link\`, \`youtube_link\`, \`is_computer_lab\`, \`is_library\`,
+      \`about_school\`, \`school_vission\`, \`school_mission\`
+    ) VALUES (?, ?, 12, 1200, 1650, ?, ?, ?, 1, 1, ?, ?, ?)`,
+    args: [
+      'sinfo_greenwood_001',
+      schoolId,
+      'https://instagram.com/greenwoodacademy',
+      'https://facebook.com/greenwoodacademy',
+      'https://youtube.com/@greenwoodacademy',
+      'A multi-wing senior secondary institution blending STEM robotics, performing arts, and athletics with transparent student progress.',
+      'To nurture analytical thinkers and compassionate leaders prepared for a rapidly evolving world.',
+      'Deliver holistic, project-driven education supported by active wings, fair competitions, and modern campus labs.',
+    ],
+  });
+
+  const class1Id = 'cls_gw_sec1_u1';
+  const class2Id = 'cls_gw_sec2_u2';
+  const teacher1Id = 'tch_gw_ananya_001';
+  const teacher2Id = 'tch_gw_rohit_002';
+
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`SchoolClasses\` (
+      \`class_id\`, \`school_id\`, \`class_title\`, \`class_teacher_id\`, \`total_students\`, \`sub_title\`, \`is_active\`
+    ) VALUES (?, ?, ?, ?, 2, ?, 1)`,
+    args: [class1Id, schoolId, 'Secondary First Year', teacher1Id, 'U1'],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`SchoolClasses\` (
+      \`class_id\`, \`school_id\`, \`class_title\`, \`class_teacher_id\`, \`total_students\`, \`sub_title\`, \`is_active\`
+    ) VALUES (?, ?, ?, ?, 0, ?, 1)`,
+    args: [class2Id, schoolId, 'Secondary Second Year', null, 'U2'],
+  });
+
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`SchoolTeachers\` (
+      \`teacher_id\`, \`teacher_full_name\`, \`teacher_contact\`, \`teacher_email\`,
+      \`school_id\`, \`user_id\`, \`class_id\`, \`is_active\`, \`monthly_wage\`, \`joined_at\`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 42000, '2024-06-15')`,
+    args: [teacher1Id, 'Ananya Sharma', '+91 98450 11223', 'teacher.ananya@greenwood.edu', schoolId, teacher1Uid, class1Id],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`SchoolTeachers\` (
+      \`teacher_id\`, \`teacher_full_name\`, \`teacher_contact\`, \`teacher_email\`,
+      \`school_id\`, \`user_id\`, \`class_id\`, \`is_active\`, \`monthly_wage\`, \`joined_at\`
+    ) VALUES (?, ?, ?, ?, ?, ?, NULL, 1, 38000, '2025-01-10')`,
+    args: [teacher2Id, 'Rohit Verma', '+91 98450 44556', 'teacher.rohit@greenwood.edu', schoolId, teacher2Uid],
+  });
+
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`StudentsBox\` (
+      \`AddNo\`, \`StudentName\`, \`StudentEmail\`, \`FatherName\`, \`school_id\`, \`stn_user_id\`,
+      \`Registration_Count\`, \`Resluted_Count\`, \`Total_Point\`, \`OutReach_Count\`, \`OutReach_Points\`,
+      \`Achievements_Counts\`, \`Achievements_Points\`, \`Grand_Total_Points\`, \`IsActive\`,
+      \`StnState\`, \`StnDistrict\`, \`Stn_Class\`, \`Stn_Dob\`
+    ) VALUES (?, ?, ?, ?, ?, ?, 4, 3, 180, 2, 40, 2, 60, 280, 1, 'Karnataka', 'Bengaluru Urban', ?, '2011-04-12')`,
+    args: ['GW-2026-001', 'Aarav Patel', 'student.aarav@greenwood.edu', 'Rajesh Patel', schoolId, student1Uid, class1Id],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`StudentsBox\` (
+      \`AddNo\`, \`StudentName\`, \`StudentEmail\`, \`FatherName\`, \`school_id\`, \`stn_user_id\`,
+      \`Registration_Count\`, \`Resluted_Count\`, \`Total_Point\`, \`OutReach_Count\`, \`OutReach_Points\`,
+      \`Achievements_Counts\`, \`Achievements_Points\`, \`Grand_Total_Points\`, \`IsActive\`,
+      \`StnState\`, \`StnDistrict\`, \`Stn_Class\`, \`Stn_Dob\`
+    ) VALUES (?, ?, ?, ?, ?, ?, 3, 2, 155, 1, 25, 1, 45, 225, 1, 'Karnataka', 'Bengaluru Urban', ?, '2011-09-24')`,
+    args: ['GW-2026-002', 'Zoya Khan', 'student.zoya@greenwood.edu', 'Imran Khan', schoolId, student2Uid, class1Id],
+  });
+
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`SchoolWings\` (
+      \`wing_code\`, \`wing_title\`, \`wing_email\`, \`wing_manager\`, \`wing_convener\`, \`wing_assistant\`,
+      \`total_registrations\`, \`total_resulted\`, \`total_points\`, \`bonus_points\`,
+      \`description\`, \`wing_user_id\`, \`wing_school_id\`, \`isactive\`, \`wing_logo\`
+    ) VALUES (?, ?, ?, ?, ?, ?, 48, 36, 940, 85, ?, ?, ?, 1, ?)`,
+    args: [
+      'GW-STEM',
+      'STEM & Robotics Wing',
+      'wing.stem@greenwood.edu',
+      'Prof. Arvind Kulkarni',
+      'Ananya Sharma',
+      'Kabir Nair',
+      'Applied science, autonomous robotics, coding sprints, and Olympiad mentorship.',
+      wingUid,
+      schoolId,
+      defaultWingLogo,
+    ],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`SchoolWings\` (
+      \`wing_code\`, \`wing_title\`, \`wing_email\`, \`wing_manager\`, \`wing_convener\`, \`wing_assistant\`,
+      \`total_registrations\`, \`total_resulted\`, \`total_points\`, \`bonus_points\`,
+      \`description\`, \`wing_user_id\`, \`wing_school_id\`, \`isactive\`, \`wing_logo\`
+    ) VALUES (?, ?, ?, ?, ?, ?, 62, 50, 1120, 60, ?, ?, ?, 1, ?)`,
+    args: [
+      'GW-CULT',
+      'Literary & Cultural Wing',
+      'wing.cultural@greenwood.edu',
+      'Nandini Iyer',
+      'Rohit Verma',
+      'Diya Menon',
+      'Parliamentary debate, creative writing, elocution, and stage arts festivals.',
+      wingCultUid,
+      schoolId,
+      defaultWingLogo,
+    ],
+  });
+
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`Accademic_Info\` (
+      \`accademic_id\`, \`school_id\`, \`accademic_president\`, \`accademic_secratery\`, \`accademic_treasurer\`,
+      \`accademic_pro\`, \`accademic_voice_president\`, \`accademic_joint_secratery\`, \`accademic_year\`,
+      \`is_active\`, \`accademic_title\`, \`total_count_program\`, \`total_resulted\`, \`total_prize_distributed\`
+    ) VALUES (?, ?, 'Dr. Meenakshi Rao', 'Prof. Arvind Kulkarni', 'Suresh Menon', 'Nandini Iyer', 'Ananya Sharma', 'Rohit Verma', '2026-27', 1, 'Greenwood Academic Council 2026-27', 18, 14, 42)`,
+    args: ['acad_gw_2026', schoolId],
+  });
+
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`School_Venues\` (\`venue_id\`, \`school_id\`, \`venue_title\`, \`venue_capacity\`, \`is_active\`)
+          VALUES ('ven_gw_aud', ?, 'Innovation Auditorium', 250, 1)`,
+    args: [schoolId],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`Expected_Times\` (\`excution_id\`, \`school_id\`, \`excution_title\`, \`is_active\`)
+          VALUES ('et_gw_15m', ?, '15 Minutes Stage Slot', 1)`,
+    args: [schoolId],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`Program_Types\` (\`id\`, \`school_id\`, \`title\`, \`description\`, \`is_active\`)
+          VALUES ('ptype_gw_comp', ?, 'Inter-House Competition', 'Scored academic, robotics, and cultural competitions across campus wings.', 1)`,
+    args: [schoolId],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`SchoolCategory\` (\`category_id\`, \`category_title\`, \`school_id\`, \`class_id\`, \`is_active\`)
+          VALUES ('cat_gw_senior', 'Senior Division', ?, ?, 1)`,
+    args: [schoolId, class1Id],
+  });
+
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`ProgrammesBox\` (
+      \`program_title\`, \`program_code\`, \`school_id\`, \`wing_id\`, \`wing_code\`,
+      \`description\`, \`out_comes\`, \`date\`, \`is_approved\`, \`is_resulted\`, \`is_result_published\`,
+      \`total_registration\`, \`is_open_registration\`, \`is_conducted\`, \`collaborator\`,
+      \`is_group_program\`, \`venue\`, \`category\`, \`accademic_year\`, \`expected_time\`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, '2026-12-10', 1, 1, 1, 24, 1, 1, 'No Collaboration', 0, 'Innovation Auditorium', 'Senior Division', '2026-27', '15 Minutes Stage Slot')`,
+    args: [
+      'Annual Inter-School Robotics Expo 2026',
+      'PRG-GW-ROB01',
+      schoolId,
+      'GW-STEM',
+      'GW-STEM',
+      'Autonomous line-followers, IoT climate sensors, and live student engineering demos.',
+      'Hands-on prototyping, circuit debugging, and team presentation skills.',
+    ],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`ProgrammesBox\` (
+      \`program_title\`, \`program_code\`, \`school_id\`, \`wing_id\`, \`wing_code\`,
+      \`description\`, \`out_comes\`, \`date\`, \`is_approved\`, \`is_resulted\`, \`is_result_published\`,
+      \`total_registration\`, \`is_open_registration\`, \`is_conducted\`, \`collaborator\`,
+      \`is_group_program\`, \`venue\`, \`category\`, \`accademic_year\`, \`expected_time\`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, '2026-12-18', 1, 0, 0, 18, 1, 0, 'No Collaboration', 0, 'Innovation Auditorium', 'Senior Division', '2026-27', '15 Minutes Stage Slot')`,
+    args: [
+      'Winter Literary & Debate Conclave',
+      'PRG-GW-DEB02',
+      schoolId,
+      'GW-CULT',
+      'GW-CULT',
+      'Parliamentary debate, slam poetry, and editorial journalism showcase open to campus divisions.',
+      'Critical argumentation, public speaking confidence, and structured rebuttal.',
+    ],
+  });
+
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`CandidateRegistrationTable\` (
+      \`CandidateUUiD\`, \`Program_Code\`, \`school_id\`, \`is_group\`, \`student_id\`
+    ) VALUES ('reg_gw_001', 'PRG-GW-ROB01', ?, 0, 'GW-2026-001')`,
+    args: [schoolId],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`ResultBox\` (
+      \`result_id\`, \`program_id\`, \`wing_id\`, \`school_id\`, \`is_published\`, \`is_group\`,
+      \`First_Holder_uuid\`, \`First_Holder_marks\`, \`Second_Holder_uuid\`, \`Second_Holder_marks\`
+    ) VALUES ('res_gw_rob01', 'PRG-GW-ROB01', 'GW-STEM', ?, 1, 0, 'GW-2026-001', 96.5, 'GW-2026-002', 91.0)`,
+    args: [schoolId],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`School_Event_Box\` (
+      \`id\`, \`title\`, \`description\`, \`started_at\`, \`end_at\`, \`school_id\`, \`is_active\`
+    ) VALUES ('evt_gw_001', 'Academic Session 2026-27 Admissions & Science Open House', 'Campus tours and robotics lab showcases every Saturday from 10:00 AM to 1:00 PM.', '2026-11-25', '2026-12-30', ?, 1)`,
+    args: [schoolId],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`Program_FeedBack\` (
+      \`feedback_id\`, \`student_uuid\`, \`program_uuid\`, \`school_id\`, \`feed_text\`, \`rating_stars\`, \`is_public_feedback\`, \`public_feeder_name\`
+    ) VALUES ('fb_gw_001', 'GW-2026-001', 'PRG-GW-ROB01', ?, 'Well-organized robotics showcase with constructive jury feedback and live hardware testing benches.', 5, 1, 'Aarav Patel')`,
+    args: [schoolId],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`FeatureBox\` (\`feature_id\`, \`feature_title\`, \`is_active\`)
+          VALUES ('feat_turso_sync', 'Turso Edge Multi-Wing Operations', 1),
+                 ('feat_public_portal', 'Public Zero-Auth School Microsite', 1),
+                 ('feat_drive_links', 'Public Google Drive Asset Sync', 1)`,
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`AuditLogs\` (\`log_id\`, \`school_id\`, \`wing_id\`, \`teacher_id\`, \`user_id\`, \`action\`, \`entity_type\`, \`entity_id\`, \`details\`)
+          VALUES ('alog_gw_init', ?, 'GW-STEM', ?, ?, 'turso.schema_initialized', 'OurSchools', ?, 'Migrated SchoolGrid core tables to Turso with Supabase Auth identity bridge.')`,
+    args: [schoolId, teacher1Id, schoolUid, schoolId],
+  });
+
+  // Seed OutReach officer, external announcements, student submissions, and targeted school notifications
+  const outreachUid = 'uid_outreach_gw_001';
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`school_user_info\` (\`profile_uuid\`, \`user_uuid\`, \`full_name\`, \`user_password\`, \`user_role\`, \`is_active\`)
+          VALUES ('prof_outreach_gw_001', ?, 'Meera Nair (OutReach Lead)', 'seed_protected', 'OutReach', 1)`,
+    args: [outreachUid],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`OutReach_Officers\` (\`officer_id\`, \`school_id\`, \`user_uuid\`, \`full_name\`, \`officer_email\`, \`is_active\`)
+          VALUES ('off_gw_001', ?, ?, 'Meera Nair', 'outreach.greenwood@schoolgrid.demo', 1)`,
+    args: [schoolId, outreachUid],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`OutReach_Announcements\` (
+      \`announcement_id\`, \`school_id\`, \`title\`, \`organizer\`, \`description\`, \`category\`,
+      \`reward_points\`, \`deadline_date\`, \`external_link\`, \`is_active\`, \`created_by\`
+    ) VALUES
+      ('out_ann_001', ?, 'National Youth Robotics & AI Olympiad 2026', 'National Science Foundation India', 'Open inter-school robotics challenge hosted across regional science centers beyond campus. Submit your team build log or participation certificate for OutReach credit.', 'STEM External', 50, '2026-12-20', 'https://ms-school-grid.vercel.app/greenwood-academy', 1, 'Meera Nair'),
+      ('out_ann_002', ?, 'State Clean-Energy & Sustainability Hackathon', 'GreenFuture Civic Trust', 'Design a community water or solar monitoring prototype and present findings to civic judges outside school.', 'Community Impact', 35, '2027-01-15', 'https://ms-school-grid.vercel.app/greenwood-academy', 1, 'Meera Nair')`,
+    args: [schoolId, schoolId],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`OutReach_Submissions\` (
+      \`submission_id\`, \`school_id\`, \`announcement_id\`, \`student_add_no\`, \`student_name\`, \`class_id\`,
+      \`title\`, \`description\`, \`proof_url\`, \`status\`, \`declared_points\`, \`awarded_points\`, \`reviewer_notes\`, \`reviewed_by\`
+    ) VALUES
+      ('out_sub_001', ?, 'out_ann_001', 'GW-2026-001', 'Aarav Patel', ?, 'Autonomous Solar Irrigation Rover Demo', 'Represented Greenwood at District Science Fair and demonstrated soil moisture automation rover.', 'https://drive.google.com/file/d/demo-proof-001/view', 'pending', 50, 0, NULL, NULL),
+      ('out_sub_002', ?, 'out_ann_002', 'GW-2026-002', 'Zoya Khan', ?, 'Neighborhood Rainwater Audit Report', 'Completed civic rainwater harvesting survey across 24 homes and submitted verified civic certificate.', 'https://drive.google.com/file/d/demo-proof-002/view', 'approved', 35, 35, 'Verified external civic participation certificate.', 'Meera Nair')`,
+    args: [schoolId, class1Id, schoolId, class1Id],
+  });
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO \`School_Notifications\` (
+      \`notification_id\`, \`school_id\`, \`title\`, \`message\`, \`audience\`, \`priority\`, \`sender_role\`, \`sender_name\`
+    ) VALUES
+      ('not_gw_001', ?, 'Annual Robotics & Cultural Showcase Schedule', 'All students, faculty, and wings are invited to confirm stage slots before Friday 4:00 PM.', 'All', 'important', 'School', 'Dr. Rajeshwar Rao'),
+      ('not_gw_002', ?, 'Homeroom Attendance & Class Roster Sync', 'Class teachers please verify updated student profiles and OutReach submissions for Secondary First Year.', 'Teachers', 'normal', 'School', 'Dr. Rajeshwar Rao'),
+      ('not_gw_003', ?, 'Wing Budget & Venue Confirmation', 'STEM and Cultural wings must lock venue requests in ProgrammesBox by Monday morning.', 'Wings', 'normal', 'School', 'Dr. Rajeshwar Rao'),
+      ('not_gw_004', ?, 'External OutReach Submissions Open for Q4', 'Submit verified external competition proofs in My OutReach to earn bonus Grand Total Points.', 'Students', 'important', 'OutReach', 'Meera Nair'),
+      ('not_gw_005', ?, 'Request: Extra Lab Kits for Secondary First Year', 'Requesting 6 additional microcontroller kits for class robotics practice before the Olympiad.', 'School', 'normal', 'Teacher', 'Ananya Sharma')`,
+    args: [schoolId, schoolId, schoolId, schoolId, schoolId],
   });
 }
